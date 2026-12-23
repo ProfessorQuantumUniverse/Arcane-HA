@@ -42,6 +42,7 @@ async def arcane_server(aiohttp_client, socket_enabled):
     async def containers(request: web.Request) -> web.Response:
         seen["api_key"] = request.headers.get("X-Api-Key", "")
         seen["limit"] = request.query.get("limit", "")
+        seen["sort"] = request.query.get("sort")
         return web.json_response(
             {"success": True, "data": [{"id": "abc", "names": ["/nginx"]}]}
         )
@@ -206,6 +207,18 @@ async def test_get_containers(arcane_server, generation) -> None:
 
     assert containers == [{"id": "abc", "names": ["/nginx"]}]
     assert seen["api_key"] == "secret"
+    assert seen["limit"] == "-1"
+    assert seen["sort"] is None
+
+
+async def test_get_containers_with_stats(arcane_server, generation) -> None:
+    """Sorting by usage is what makes Arcane measure the containers."""
+    http, seen = arcane_server
+    client = _client(http, generation)
+
+    await client.async_get_containers("0", include_stats=True)
+
+    assert seen["sort"] == "cpuUsage"
     assert seen["limit"] == "-1"
 
 

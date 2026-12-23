@@ -68,6 +68,9 @@ _CONTAINER_ROUTE_ACTIONS: Final = ("redeploy",)
 # Arcane paginates every list endpoint; ``-1`` asks for the full set.
 _ALL_ITEMS: Final = "-1"
 
+# Sorting the container list by this is what makes Arcane measure CPU and memory.
+_STATS_SORT = "cpuUsage"
+
 # Container actions block until Docker is done, and deploying a project can
 # additionally pull images, so both get more headroom than a plain read.
 ACTION_TIMEOUT: Final = 300
@@ -493,15 +496,23 @@ class ArcaneClient:
         *,
         include_internal: bool = False,
         include_hidden: bool = False,
+        include_stats: bool = False,
     ) -> list[dict[str, Any]]:
-        """Return all containers of an environment."""
+        """Return all containers of an environment.
+
+        Arcane only measures the containers when the list is sorted by what
+        they use, and then adds a ``resourceSample`` to every running one. The
+        order itself does not matter here.
+        """
+        params = {
+            "limit": _ALL_ITEMS,
+            "includeInternal": str(include_internal).lower(),
+            "includeHidden": str(include_hidden).lower(),
+        }
+        if include_stats:
+            params["sort"] = _STATS_SORT
         data = await self._get_data(
-            await self._environment_url(environment_id, "containers"),
-            {
-                "limit": _ALL_ITEMS,
-                "includeInternal": str(include_internal).lower(),
-                "includeHidden": str(include_hidden).lower(),
-            },
+            await self._environment_url(environment_id, "containers"), params
         )
         return data if isinstance(data, list) else []
 

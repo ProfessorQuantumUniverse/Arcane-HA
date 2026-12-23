@@ -84,6 +84,7 @@ Arcane refuses a call, the permission lands in a repair under
 | --- | --- |
 | Monitoring | `environments:list`, `containers:list`, `projects:list`, `images:list`, `volumes:list`, `networks:list`, `system:read` |
 | Control | `containers:start`, `containers:stop`, `containers:restart`, `projects:deploy`, `projects:down`, `projects:restart` |
+| Container CPU and memory | `containers:read` |
 | Installing container updates | `image-updates:apply` on Arcane 3, `image-updates:check` on Arcane 2 |
 | Release notes from Arcane | `image-updates:read`, Arcane 3 only |
 | Redeploy buttons | `containers:redeploy` |
@@ -127,6 +128,7 @@ that come and go in Arcane are added and removed while Home Assistant keeps runn
 | Healthy | binary sensor | Only with a health check defined |
 | State, Status | sensor | `running`, `exited`, `paused` and so on |
 | Image, Created | sensor | Diagnostic |
+| CPU, Memory, Memory used | sensor | Off by default |
 | Restart | button | |
 | Redeploy | button | Off by default |
 
@@ -146,10 +148,10 @@ that come and go in Arcane are added and removed while Home Assistant keeps runn
 Open the integration and choose **Configure**.
 
 **Polling:** how often Arcane is polled (30 s by default, 10 to 3600), which
-environments to follow, and whether containers, Compose projects, resource counts and
-host statistics are polled at all. Internal and hidden containers are skipped unless you
-ask for them. Switching a part off also stops the API calls behind it, which keeps a big
-host manageable.
+environments to follow, and whether containers, Compose projects, resource counts, host
+statistics and the CPU and memory of every container are polled at all. Internal and
+hidden containers are skipped unless you ask for them. Switching a part off also stops
+the API calls behind it, which keeps a big host manageable.
 
 **Entities:** update entities, health sensors, device name prefixes, nesting containers
 under their project, and firing events.
@@ -258,8 +260,13 @@ to act immediately.
 
 **Host statistics** are off by default. Arcane only offers them over a WebSocket and
 sends the current sample right after the handshake, so the integration opens a socket,
-takes one sample per update and closes it again. Per container CPU and memory are not
-available: Arcane wants one socket per container and refuses more than five at a time.
+takes one sample per update and closes it again.
+
+**Container CPU and memory** are off by default as well, because Docker has to measure
+every running container on each update. They come with the container list, so there is no
+extra request. CPU is a share of the whole host: a container that keeps one of four
+cores busy reads 25%. Memory is a share of the container's limit, or of the host's memory
+if it has none. A container that is not running is not measured and reads unknown.
 
 **Security.** The API key travels in the `X-Api-Key` header, never in a URL, and is
 redacted from diagnostics. Only `http://` and `https://` addresses are accepted, and

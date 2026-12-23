@@ -14,6 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.arcane.api import ApiGeneration, ArcanePermissionError
 from custom_components.arcane.const import (
     CONF_ALLOW_CONTROL,
+    CONF_CONTAINER_STATS,
     CONF_HOST_STATS,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_PROJECTS,
@@ -135,6 +136,20 @@ def test_host_stats_alone_need_system_read() -> None:
     )
 
     assert "system:read" in needed.monitoring
+
+
+@pytest.mark.parametrize("containers", [True, False])
+def test_container_stats_need_containers_read(containers: bool) -> None:
+    """The measurements only need a permission when there are containers."""
+    needed = required_permissions(
+        {
+            **DEFAULT_OPTIONS,
+            CONF_MONITOR_CONTAINERS: containers,
+            CONF_CONTAINER_STATS: True,
+        }
+    )
+
+    assert ("containers:read" in needed.monitoring) is containers
 
 
 def test_format_permissions() -> None:

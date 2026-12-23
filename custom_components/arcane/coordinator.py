@@ -19,8 +19,10 @@ from .api import (
     ArcaneClient,
     ArcaneError,
     ArcanePermissionError,
+    ArcaneResponseError,
 )
 from .const import (
+    CONF_CONTAINER_STATS,
     CONF_ENVIRONMENTS,
     CONF_EVENTS,
     CONF_HOST_STATS,
@@ -49,6 +51,7 @@ from .models import (
     ArcaneVersion,
 )
 from .permissions import (
+    PERM_CONTAINERS_READ,
     POLL_PERMISSIONS,
     RequiredPermissions,
     format_permissions,
@@ -189,11 +192,7 @@ class ArcaneCoordinator(DataUpdateCoordinator[ArcaneData]):
         """
         calls: dict[str, Any] = {}
         if self.option(CONF_MONITOR_CONTAINERS):
-            calls["containers"] = self.client.async_get_containers(
-                environment_id,
-                include_internal=self.option(CONF_INCLUDE_INTERNAL),
-                include_hidden=self.option(CONF_INCLUDE_HIDDEN),
-            )
+            calls["containers"] = self._async_get_containers(environment_id)
         if self.option(CONF_MONITOR_PROJECTS):
             calls["projects"] = self.client.async_get_projects(environment_id)
         if self.option(CONF_MONITOR_RESOURCES):
@@ -208,6 +207,36 @@ class ArcaneCoordinator(DataUpdateCoordinator[ArcaneData]):
             # its version, so only remote ones cost a request here.
             calls["version"] = self.client.async_get_environment_version(environment_id)
         return calls
+
+    async def _async_get_containers(self, environment_id: str) -> list[dict[str, Any]]:
+        """Return the containers, with their CPU and memory when asked for.
+
+        Arcane refuses the whole list when the key may not read the
+        measurements, and fails it when it could not take them. Neither should
+        cost the containers themselves, so the plain list is fetched instead.
+        """
+        include = {
+            "include_internal": self.option(CONF_INCLUDE_INTERNAL),
+            "include_hidden": self.option(CONF_INCLUDE_HIDDEN),
+        }
+        if not self.option(CONF_CONTAINER_STATS):
+            return await self.client.async_get_containers(environment_id, **include)
+        try:
+            return await self.client.async_get_containers(
+                environment_id, **include, include_stats=True
+            )
+        except (ArcanePermissionError, ArcaneResponseError) as err:
+            _LOGGER.debug(
+                "No container statistics for environment %s: %s", environment_id, err
+            )
+            containers = await self.client.async_get_containers(
+                environment_id, **include
+            )
+            # Only now is it clear that listing was allowed, so that the
+            # measurements are what the key lacks the permission for.
+            if isinstance(err, ArcanePermissionError):
+                self._denied_polling.add(PERM_CONTAINERS_READ)
+            return containers
 
     def _note_denied_polling(self, results: dict[str, Any]) -> None:
         """Remember the permissions this refresh was refused."""

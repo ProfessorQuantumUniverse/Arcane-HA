@@ -68,6 +68,7 @@
           "monitor_projects": "Compose Projekte",
           "monitor_resources": "Images, Volumes und Netzwerke",
           "host_stats": "CPU, RAM und Festplatte des Hosts",
+          "container_stats": "CPU und RAM jedes Containers",
           "include_internal": "Interne Container einbeziehen",
           "include_hidden": "Versteckte Container einbeziehen"
         },
@@ -78,6 +79,7 @@
           "monitor_projects": "Für jedes Compose Projekt ein Gerät mit Entitäten anlegen.",
           "monitor_resources": "Image, Volume und Netzwerk Zähler sowie die Docker Version abfragen.",
           "host_stats": "Pro Aktualisierung eine Messung über eine kurzlebige WebSocket Verbindung. Standardmäßig aus, weil es eine zusätzliche Verbindung je Aktualisierung ist.",
+          "container_stats": "Misst bei jeder Aktualisierung alle laufenden Container. Standardmäßig aus, weil es zusätzliche Arbeit für Docker ist und der API-Key eine weitere Berechtigung braucht, `containers:read`.",
           "include_internal": "Auch Container einbeziehen, die Arcane als intern markiert.",
           "include_hidden": "Auch Container einbeziehen, die in der Arcane Oberfläche versteckt sind."
         }
@@ -227,6 +229,15 @@
       },
       "container_created": {
         "name": "Erstellt"
+      },
+      "container_cpu_percent": {
+        "name": "CPU"
+      },
+      "container_memory_percent": {
+        "name": "Arbeitsspeicher"
+      },
+      "container_memory_used": {
+        "name": "Arbeitsspeicher belegt"
       },
       "project_status": {
         "name": "Status",
