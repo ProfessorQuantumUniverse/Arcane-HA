@@ -300,3 +300,9 @@ there. A release is that version, tagged:
 
 HACS installs the newest published release, so a tag that was never released stays
 invisible.
+
+---
+
+<p align="center">
+  <a href="https://ko-fi.com/professorquantumuniverse"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi" height="30"></a>
+</p>
