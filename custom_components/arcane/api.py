@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from enum import StrEnum
 from http import HTTPStatus
 from typing import Any, Final
@@ -200,6 +202,21 @@ def _sanitize(text: str) -> str:
     ).strip()
 
 
+@contextmanager
+def _transport_errors(url: URL) -> Iterator[None]:
+    """Turn a timeout or a failed connection into an ``ArcaneConnectionError``.
+
+    It has to wrap reading the reply as well as sending the request: the
+    timeout covers both, and Arcane may stop answering halfway through.
+    """
+    try:
+        yield
+    except TimeoutError as err:
+        raise ArcaneConnectionError(f"Timeout while calling {url}") from err
+    except ClientError as err:
+        raise ArcaneConnectionError(f"Error while calling {url}: {err}") from err
+
+
 def _reject_redirected_socket(socket: ClientWebSocketResponse, url: URL) -> None:
     """Refuse a WebSocket that was reached through a redirect.
 
@@ -293,8 +310,8 @@ class ArcaneClient:
         timeout: int | None = None,
     ) -> Any:
         """Perform a request and return the decoded JSON body."""
-        try:
-            response = await self._session.request(
+        with _transport_errors(url):
+            async with self._session.request(
                 method,
                 url,
                 params=params,
@@ -304,14 +321,8 @@ class ArcaneClient:
                 # Redirects are not followed: aiohttp would replay the API key
                 # header against whatever host the redirect points at.
                 allow_redirects=False,
-            )
-        except TimeoutError as err:
-            raise ArcaneConnectionError(f"Timeout while calling {url}") from err
-        except ClientError as err:
-            raise ArcaneConnectionError(f"Error while calling {url}: {err}") from err
-
-        async with response:
-            return await self._decode(response, url)
+            ) as response:
+                return await self._decode(response, url)
 
     @staticmethod
     async def _decode(response: ClientResponse, url: URL) -> Any:
@@ -346,14 +357,11 @@ class ArcaneClient:
             raise ArcaneResponseError(f"Reply from {url} is too large ({length} bytes)")
         chunks: list[bytes] = []
         size = 0
-        try:
-            async for chunk in response.content.iter_chunked(_READ_CHUNK_BYTES):
-                size += len(chunk)
-                if size > MAX_RESPONSE_BYTES:
-                    raise ArcaneResponseError(f"Reply from {url} is too large")
-                chunks.append(chunk)
-        except ClientError as err:
-            raise ArcaneConnectionError(f"Error while reading {url}: {err}") from err
+        async for chunk in response.content.iter_chunked(_READ_CHUNK_BYTES):
+            size += len(chunk)
+            if size > MAX_RESPONSE_BYTES:
+                raise ArcaneResponseError(f"Reply from {url} is too large")
+            chunks.append(chunk)
         raw = b"".join(chunks)
 
         if not raw.strip():
@@ -373,51 +381,44 @@ class ArcaneClient:
         ``{"error": ...}`` line on failure. Log lines in between are dropped:
         Home Assistant only needs to know whether the operation worked.
         """
-        try:
-            response = await self._session.request(
+        with _transport_errors(url):
+            async with self._session.request(
                 "POST",
                 url,
                 params=params,
                 headers={HEADER_API_KEY: self._api_key},
                 timeout=ClientTimeout(total=timeout),
                 allow_redirects=False,
-            )
-        except TimeoutError as err:
-            raise ArcaneConnectionError(f"Timeout while calling {url}") from err
-        except ClientError as err:
-            raise ArcaneConnectionError(f"Error while calling {url}: {err}") from err
+            ) as response:
+                await self._read_stream(response, url)
 
-        async with response:
-            if response.status >= HTTPStatus.MULTIPLE_CHOICES:
-                await self._decode(response, url)
-                return
+    async def _read_stream(self, response: ClientResponse, url: URL) -> None:
+        """Follow a log stream to its end, and raise if it reports a failure."""
+        if response.status >= HTTPStatus.MULTIPLE_CHOICES:
+            await self._decode(response, url)
+            return
 
-            done = False
-            size = 0
-            buffer = b""
-            try:
-                async for chunk in response.content.iter_chunked(_READ_CHUNK_BYTES):
-                    size += len(chunk)
-                    if size > MAX_RESPONSE_BYTES:
-                        raise ArcaneResponseError(f"Reply from {url} is too large")
-                    buffer += chunk
-                    lines = buffer.split(b"\n")
-                    # Lines are split here rather than read with readline so a
-                    # reply without newlines cannot grow the buffer unbounded.
-                    buffer = lines.pop()
-                    if len(buffer) > _MAX_STREAM_LINE_BYTES:
-                        raise ArcaneResponseError(f"Reply from {url} is malformed")
-                    for line in lines:
-                        if (failure := _stream_failure(line)) is not None:
-                            raise ArcaneResponseError(failure)
-                        done = done or _stream_done(line)
-            except ClientError as err:
-                raise ArcaneConnectionError(
-                    f"Error while reading {url}: {err}"
-                ) from err
-            if (failure := _stream_failure(buffer)) is not None:
-                raise ArcaneResponseError(failure)
-            done = done or _stream_done(buffer)
+        done = False
+        size = 0
+        buffer = b""
+        async for chunk in response.content.iter_chunked(_READ_CHUNK_BYTES):
+            size += len(chunk)
+            if size > MAX_RESPONSE_BYTES:
+                raise ArcaneResponseError(f"Reply from {url} is too large")
+            buffer += chunk
+            lines = buffer.split(b"\n")
+            # Lines are split here rather than read with readline so a
+            # reply without newlines cannot grow the buffer unbounded.
+            buffer = lines.pop()
+            if len(buffer) > _MAX_STREAM_LINE_BYTES:
+                raise ArcaneResponseError(f"Reply from {url} is malformed")
+            for line in lines:
+                if (failure := _stream_failure(line)) is not None:
+                    raise ArcaneResponseError(failure)
+                done = done or _stream_done(line)
+        if (failure := _stream_failure(buffer)) is not None:
+            raise ArcaneResponseError(failure)
+        done = done or _stream_done(buffer)
 
         if not done:
             raise ArcaneResponseError(f"{url} ended without reporting that it finished")

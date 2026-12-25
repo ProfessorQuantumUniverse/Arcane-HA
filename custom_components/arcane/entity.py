@@ -6,11 +6,13 @@ from typing import Any
 
 from homeassistant.const import CONF_URL
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
+from .api import ArcaneError, ArcanePermissionError
 from .const import (
     CONF_ENTITY_PREFIX,
     CONF_NEST_CONTAINERS,
@@ -19,6 +21,7 @@ from .const import (
 )
 from .coordinator import ArcaneCoordinator
 from .models import ArcaneContainer, ArcaneEnvironment, ArcaneProject
+from .permissions import CONTAINER_ACTION_PERMISSIONS, PROJECT_ACTION_PERMISSIONS
 
 # Home Assistant 2026.8 links a device to the one above it by that device's
 # registry id. Linking by identifier, as earlier releases need, is deprecated
@@ -137,6 +140,35 @@ def async_register_parent_devices(
         )
 
 
+def action_error(
+    coordinator: ArcaneCoordinator,
+    err: ArcaneError,
+    *,
+    permission: str,
+    action_key: str,
+    placeholders: dict[str, str],
+) -> HomeAssistantError:
+    """Return the error to raise for an action that did not go through.
+
+    An action Arcane refused is reported with the permission the API key is
+    missing, rather than with a bare 403, and is remembered so the repair issue
+    lists it next to the permissions the polling is missing. Every action has a
+    ``<action_key>_failed`` and a ``<action_key>_forbidden`` message.
+    """
+    if isinstance(err, ArcanePermissionError):
+        coordinator.async_note_denied(permission)
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=f"{action_key}_forbidden",
+            translation_placeholders={**placeholders, "permission": permission},
+        )
+    return HomeAssistantError(
+        translation_domain=DOMAIN,
+        translation_key=f"{action_key}_failed",
+        translation_placeholders={**placeholders, "error": str(err)},
+    )
+
+
 class ArcaneEntity(CoordinatorEntity[ArcaneCoordinator]):
     """Common behaviour of every Arcane entity."""
 
@@ -245,6 +277,33 @@ class ArcaneContainerEntity(ArcaneEntity):
         """Return whether the container still exists."""
         return super().available and self.container is not None
 
+    def _require_container(self) -> ArcaneContainer:
+        """Return the container, or raise if Arcane no longer reports it."""
+        if (container := self.container) is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="container_not_found",
+                translation_placeholders={"name": self.container_name},
+            )
+        return container
+
+    async def _async_run_action(self, action: str) -> None:
+        """Run a container action and refresh the coordinator."""
+        container = self._require_container()
+        try:
+            await self.coordinator.client.async_container_action(
+                self.environment_id, container.id, action
+            )
+        except ArcaneError as err:
+            raise action_error(
+                self.coordinator,
+                err,
+                permission=CONTAINER_ACTION_PERMISSIONS[action],
+                action_key="container_action",
+                placeholders={"action": action, "name": self.container_name},
+            ) from err
+        await self.coordinator.async_request_refresh()
+
 
 class ArcaneProjectEntity(ArcaneEntity):
     """An entity describing a compose project."""
@@ -280,3 +339,22 @@ class ArcaneProjectEntity(ArcaneEntity):
     def available(self) -> bool:
         """Return whether the project still exists."""
         return super().available and self.project is not None
+
+    async def _async_run_action(self, action: str) -> None:
+        """Run a project action and refresh the coordinator."""
+        try:
+            await self.coordinator.client.async_project_action(
+                self.environment_id, self.project_id, action
+            )
+        except ArcaneError as err:
+            raise action_error(
+                self.coordinator,
+                err,
+                permission=PROJECT_ACTION_PERMISSIONS[action],
+                action_key="project_action",
+                placeholders={
+                    "action": action,
+                    "name": self.project.name if self.project else self.project_id,
+                },
+            ) from err
+        await self.coordinator.async_request_refresh()

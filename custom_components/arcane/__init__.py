@@ -14,6 +14,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import ArcaneClient
 from .const import DOMAIN
 from .coordinator import ArcaneCoordinator
+from .entity import container_identifier, environment_identifier, project_identifier
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,7 +32,8 @@ PLATFORMS: list[Platform] = [
 async def async_setup_entry(hass: HomeAssistant, entry: ArcaneConfigEntry) -> bool:
     """Set up Arcane from a config entry."""
     verify_ssl = entry.data.get(CONF_VERIFY_SSL, True)
-    if not verify_ssl:
+    # Plain http has no certificate to verify, so the option means nothing there.
+    if not verify_ssl and entry.data[CONF_URL].startswith("https://"):
         _LOGGER.warning(
             "Certificate verification is disabled for %s. The API key is sent "
             "over a connection that is not authenticated",
@@ -76,12 +78,18 @@ async def async_remove_config_entry_device(
     device_entry: dr.DeviceEntry,
 ) -> bool:
     """Allow removing devices for resources Arcane no longer reports."""
+    entry_id = entry.entry_id
     known: set[str] = set()
     for environment_id, environment in entry.runtime_data.data.environments.items():
-        prefix = f"{entry.entry_id}_{environment_id}"
-        known.add(prefix)
-        known.update(f"{prefix}_container_{name}" for name in environment.containers)
-        known.update(f"{prefix}_project_{key}" for key in environment.projects)
+        known.add(environment_identifier(entry_id, environment_id))
+        known.update(
+            container_identifier(entry_id, environment_id, name)
+            for name in environment.containers
+        )
+        known.update(
+            project_identifier(entry_id, environment_id, project_id)
+            for project_id in environment.projects
+        )
 
     return not any(
         identifier in known

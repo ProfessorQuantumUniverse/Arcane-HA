@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -11,6 +12,7 @@ from custom_components.arcane.api import (
     ApiGeneration,
     ArcaneAuthenticationError,
     ArcaneClient,
+    ArcaneConnectionError,
     ArcaneNotFoundError,
     ArcaneResponseError,
     validate_url,
@@ -628,3 +630,33 @@ async def test_arcane_2_has_no_release_notes(arcane_server) -> None:
 
     assert await client.async_get_release_notes("0", "app:1", version="2") == {}
     assert seen["calls"] == []
+
+
+@pytest.mark.parametrize("streamed", [False, True], ids=["json", "stream"])
+async def test_reply_that_stalls_is_a_connection_error(
+    aiohttp_client, socket_enabled, generation, streamed: bool
+) -> None:
+    """A timeout halfway through a reply is reported like any other one."""
+    release = asyncio.Event()
+
+    async def stall(request: web.Request) -> web.StreamResponse:
+        response = web.StreamResponse()
+        await response.prepare(request)
+        await response.write(b'{"data":')
+        await release.wait()
+        return response
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", stall)
+    http = await aiohttp_client(app)
+    client = ArcaneClient(
+        http.session, str(http.make_url("")), "secret", timeout=1, generation=generation
+    )
+    try:
+        with pytest.raises(ArcaneConnectionError):
+            if streamed:
+                await client._stream(client._url("projects"), timeout=1)
+            else:
+                await client.async_get_containers("0")
+    finally:
+        release.set()

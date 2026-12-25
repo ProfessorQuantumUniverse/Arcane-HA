@@ -5,7 +5,7 @@ and a published GitHub release, and that release is what HACS installs. The vers
 `custom_components/arcane/manifest.json` is the one being released; the release workflow
 refuses a tag that disagrees with it or with this file.
 
-## 0.7.0 (2026-12-23)
+## 0.7.0 (2026-12-25)
 
 ### Added
 
@@ -14,6 +14,15 @@ refuses a tag that disagrees with it or with this file.
   what they use, so this takes no extra request and no socket per container. The API key
   needs `containers:read` on top of `containers:list`; without it the containers keep
   working and the missing permission is reported.
+
+### Fixed
+
+- A reply from Arcane that stalls halfway through is handled like any other timeout. It
+  used to fail the whole update instead of only the part that was being read, and a
+  button or switch showed a bare error instead of a message.
+- The warning about disabled certificate verification no longer shows up for `http://`
+  addresses, which have no certificate to verify
+  ([#14](https://github.com/ProfessorQuantumUniverse/Arcane-HA/issues/14)).
 
 ## 0.6.1 (2026-11-24)
 

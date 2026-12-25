@@ -10,7 +10,6 @@ from homeassistant.components.button import (
     ButtonEntityDescription,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ArcaneConfigEntry
@@ -19,17 +18,17 @@ from .const import (
     CONF_ALLOW_CONTROL,
     CONF_PRUNE_BUTTON,
     CONF_REDEPLOY_BUTTONS,
-    DOMAIN,
     PRUNE_OFF,
     PRUNE_UNUSED,
 )
-from .entity import ArcaneContainerEntity, ArcaneEnvironmentEntity, ArcaneProjectEntity
-from .helpers import action_error, async_setup_entities
-from .permissions import (
-    CONTAINER_ACTION_PERMISSIONS,
-    PERM_SYSTEM_PRUNE,
-    PROJECT_ACTION_PERMISSIONS,
+from .entity import (
+    ArcaneContainerEntity,
+    ArcaneEnvironmentEntity,
+    ArcaneProjectEntity,
+    action_error,
 )
+from .helpers import async_setup_entities
+from .permissions import PERM_SYSTEM_PRUNE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,26 +110,7 @@ class ArcaneContainerButton(ArcaneContainerEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Run the action this button stands for."""
-        action = self.entity_description.key
-        if (container := self.container) is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="container_not_found",
-                translation_placeholders={"name": self.container_name},
-            )
-        try:
-            await self.coordinator.client.async_container_action(
-                self.environment_id, container.id, action
-            )
-        except ArcaneError as err:
-            raise action_error(
-                self.coordinator,
-                err,
-                permission=CONTAINER_ACTION_PERMISSIONS[action],
-                action_key="container_action",
-                placeholders={"action": action, "name": self.container_name},
-            ) from err
-        await self.coordinator.async_request_refresh()
+        await self._async_run_action(self.entity_description.key)
 
 
 class ArcaneProjectButton(ArcaneProjectEntity, ButtonEntity):
@@ -138,23 +118,7 @@ class ArcaneProjectButton(ArcaneProjectEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Run the action this button stands for."""
-        action = self.entity_description.key
-        try:
-            await self.coordinator.client.async_project_action(
-                self.environment_id, self.project_id, action
-            )
-        except ArcaneError as err:
-            raise action_error(
-                self.coordinator,
-                err,
-                permission=PROJECT_ACTION_PERMISSIONS[action],
-                action_key="project_action",
-                placeholders={
-                    "action": action,
-                    "name": self.project.name if self.project else self.project_id,
-                },
-            ) from err
-        await self.coordinator.async_request_refresh()
+        await self._async_run_action(self.entity_description.key)
 
 
 class ArcanePruneButton(ArcaneEnvironmentEntity, ButtonEntity):

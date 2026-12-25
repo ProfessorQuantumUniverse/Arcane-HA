@@ -22,6 +22,7 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMocker,
 )
 
+from custom_components.arcane import async_remove_config_entry_device
 from custom_components.arcane.api import (
     ApiGeneration,
     ArcaneAuthenticationError,
@@ -991,3 +992,60 @@ async def test_arcane_2_reads_release_notes_from_github(
     reply = await _release_notes(hass, hass_ws_client)
     assert reply["result"] == "## 2025.2.0\n\nFaster frontend."
     mock_client.async_get_release_notes.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("data", "warns"),
+    [
+        ({"url": "https://arcane.example.com", "verify_ssl": False}, True),
+        ({"url": "https://arcane.example.com", "verify_ssl": True}, False),
+        ({"url": "http://192.168.1.10:3552", "verify_ssl": False}, False),
+    ],
+)
+@pytest.mark.usefixtures("mock_client")
+async def test_unverified_certificate_is_warned_about(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+    data: dict,
+    warns: bool,
+) -> None:
+    """The warning is about certificates, which plain http does not have."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry, data={**mock_config_entry.data, **data}
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    assert ("Certificate verification is disabled" in caplog.text) is warns
+
+
+async def test_only_devices_of_missing_resources_can_be_removed(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """A device can be deleted once Arcane no longer reports what it stands for."""
+    await _setup(hass, mock_config_entry)
+    prefix = f"{mock_config_entry.entry_id}_0"
+    registry = dr.async_get(hass)
+
+    async def removable(identifier: str) -> bool:
+        device = next(
+            entry
+            for entry in dr.async_entries_for_config_entry(
+                registry, mock_config_entry.entry_id
+            )
+            if ("arcane", identifier) in entry.identifiers
+        )
+        return await async_remove_config_entry_device(hass, mock_config_entry, device)
+
+    container, project = f"{prefix}_container_whoami", f"{prefix}_project_smarthome"
+    for identifier in (prefix, container, project):
+        assert not await removable(identifier)
+
+    mock_client.async_get_containers.return_value = []
+    mock_client.async_get_projects.return_value = []
+    await mock_config_entry.runtime_data.async_refresh()
+
+    assert await removable(container)
+    assert await removable(project)
+    assert not await removable(prefix)

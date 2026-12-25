@@ -7,7 +7,7 @@ import pytest
 from custom_components.arcane.models import (
     NEWER_IMAGE,
     ArcaneContainer,
-    github_releases_url,
+    github_repository,
     image_name,
 )
 
@@ -102,18 +102,12 @@ def test_image_references_are_split(image: str, name: str, tag: str | None) -> N
 
 
 @pytest.mark.parametrize(
-    ("source", "link"),
+    ("source", "repository"),
     [
-        (
-            "https://github.com/traefik/whoami",
-            "https://github.com/traefik/whoami/releases",
-        ),
-        (
-            "https://github.com/traefik/whoami.git",
-            "https://github.com/traefik/whoami/releases",
-        ),
-        ("git+https://www.github.com/a/b/tree/main", "https://github.com/a/b/releases"),
-        ("git://github.com/a/b", "https://github.com/a/b/releases"),
+        ("https://github.com/traefik/whoami", "traefik/whoami"),
+        ("https://github.com/traefik/whoami.git", "traefik/whoami"),
+        ("git+https://www.github.com/a/b/tree/main", "a/b"),
+        ("git://github.com/a/b", "a/b"),
         ("https://gitlab.com/a/b", None),
         ("https://github.com/only-owner", None),
         ("https://github.com.evil.example/a/b", None),
@@ -122,9 +116,9 @@ def test_image_references_are_split(image: str, name: str, tag: str | None) -> N
         ("", None),
     ],
 )
-def test_github_releases_url(source: str, link: str | None) -> None:
-    """Only a plain GitHub repository address becomes a releases link."""
-    assert github_releases_url(source) == link
+def test_github_repository(source: str, repository: str | None) -> None:
+    """Only a plain GitHub repository address is accepted."""
+    assert github_repository(source) == repository
 
 
 def test_release_link_comes_from_the_image_labels() -> None:

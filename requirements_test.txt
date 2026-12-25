@@ -1,1 +1,6 @@
-pytest-homeassistant-custom-component==0.13.316
+# The last test harness for Python 3.13, and a current one for Python 3.14. The harness
+# leaves habluetooth open, so it is pinned to what that Home Assistant release uses.
+pytest-homeassistant-custom-component==0.13.316; python_version < "3.14"
+pytest-homeassistant-custom-component==0.13.375; python_version >= "3.14"
+habluetooth==7.1.2; python_version >= "3.14"
+ruff==0.17.8

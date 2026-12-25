@@ -12,16 +12,15 @@ from homeassistant.components.update import (
     UpdateEntityFeature,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import ArcaneConfigEntry
 from .api import ApiGeneration, ArcaneError, ArcanePermissionError
-from .const import CONF_ALLOW_CONTROL, CONF_UPDATE_ENTITIES, DOMAIN, MANUFACTURER
-from .entity import ArcaneContainerEntity, ArcaneEnvironmentEntity
+from .const import CONF_ALLOW_CONTROL, CONF_UPDATE_ENTITIES, MANUFACTURER
+from .entity import ArcaneContainerEntity, ArcaneEnvironmentEntity, action_error
 from .github import GitHubError, ImageUpdate, async_release_notes
-from .helpers import action_error, async_setup_entities
+from .helpers import async_setup_entities
 from .models import ArcaneVersion, image_name
 from .permissions import (
     PERM_IMAGE_UPDATES_READ,
@@ -279,12 +278,7 @@ class ArcaneContainerUpdate(ArcaneContainerEntity, UpdateEntity):
         self, version: str | None, backup: bool, **kwargs: Any
     ) -> None:
         """Let Arcane apply the update it found for the container."""
-        if (container := self.container) is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="container_not_found",
-                translation_placeholders={"name": self.container_name},
-            )
+        container = self._require_container()
         client = self.coordinator.client
         try:
             await client.async_update_container(self.environment_id, container.id)

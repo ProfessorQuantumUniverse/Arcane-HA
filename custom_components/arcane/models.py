@@ -66,13 +66,6 @@ def github_repository(source: str | None) -> str | None:
     return f"{owner}/{repo}"
 
 
-def github_releases_url(source: str | None) -> str | None:
-    """Return the GitHub releases page of a repository URL, if it is one."""
-    if (repository := github_repository(source)) is None:
-        return None
-    return f"https://github.com/{repository}/releases"
-
-
 def _source_repository(labels: dict[str, Any]) -> str | None:
     """Return the first GitHub repository the image labels point at."""
     for label in _SOURCE_LABELS:

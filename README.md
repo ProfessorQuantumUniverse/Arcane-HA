@@ -99,8 +99,9 @@ Arcane refuses a call, the permission lands in a repair under
   <img src="docs/images/devices.svg" alt="An environment device with a Compose project below it, the containers of the project below that, and a standalone container directly below the environment" width="100%">
 </p>
 
-Containers appear as child devices of their Compose project, and containers and projects
-that come and go in Arcane are added and removed while Home Assistant keeps running.
+Containers appear as child devices of their Compose project. New containers and projects
+are added while Home Assistant keeps running. The entities of one that is gone from Arcane
+turn unavailable, and you can delete its device from the device page.
 
 ### Environment
 
@@ -279,8 +280,8 @@ plain HTTP on a network you control. The only other host the integration talks t
 **Behaviour.** Every selected environment is polled, remote agents included; one that is
 unreachable reports as offline instead of failing the whole update. Container entities
 are keyed by name, so they survive a redeploy that changes the container ID. Stopping a
-project runs `down`, which removes its containers, so those entities disappear until it
-is deployed again. A health sensor is added when the container reports a health check at
+project runs `down`, which removes its containers, so those entities are unavailable
+until it is deployed again. A health sensor is added when the container reports a health check at
 the moment it is discovered; one that gains a check later picks it up after a reload.
 
 ## Development
@@ -289,10 +290,12 @@ the moment it is discovered; one that gains a check later picks it up after a re
 python -m venv .venv
 .venv/bin/pip install -r requirements_test.txt
 .venv/bin/python -m pytest
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
 ```
 
 Home Assistant's test harness needs Linux or macOS; on Windows, run the tests in WSL or
-a `python:3.13` container.
+a `python:3.13` or `python:3.14` container. CI runs both, as Home Assistant 2026.3 and
+newer need Python 3.14.
 
 ### Releasing
 
