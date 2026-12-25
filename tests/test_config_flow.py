@@ -185,6 +185,7 @@ async def test_options_flow_polling(
             "monitor_projects": False,
             "monitor_resources": True,
             "host_stats": False,
+            "container_stats": False,
             "include_internal": True,
             "include_hidden": False,
         },

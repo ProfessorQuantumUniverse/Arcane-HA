@@ -31,6 +31,7 @@ from custom_components.arcane.api import (
 )
 from custom_components.arcane.const import (
     CONF_ALLOW_CONTROL,
+    CONF_CONTAINER_STATS,
     CONF_ENTITY_PREFIX,
     CONF_ENVIRONMENTS,
     CONF_EVENTS,
@@ -462,6 +463,83 @@ async def test_host_stats(
     assert hass.states.get("sensor.local_host_cpu").state == "12.5"
     assert hass.states.get("sensor.local_host_memory").state == "25.0"
     assert hass.states.get("sensor.local_host_disk").state == "20.0"
+
+
+def _measured_containers() -> list[dict]:
+    """Return the containers the way Arcane lists them with measurements."""
+    sample = {
+        "cpuPercent": 12.5,
+        "memoryUsageBytes": 256_000_000,
+        "memoryLimitBytes": 1_024_000_000,
+    }
+    return [
+        {**item, "resourceSample": sample if item["state"] == "running" else None}
+        for item in CONTAINERS_PAYLOAD
+    ]
+
+
+async def test_container_stats(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """CPU and memory of the containers are polled only when asked for."""
+    await _setup(hass, mock_config_entry)
+    assert "include_stats" not in mock_client.async_get_containers.call_args.kwargs
+    assert hass.states.get("sensor.container_homeassistant_cpu") is None
+
+    mock_client.async_get_containers.return_value = _measured_containers()
+    hass.config_entries.async_update_entry(
+        mock_config_entry, options={CONF_CONTAINER_STATS: True}
+    )
+    await hass.async_block_till_done()
+
+    assert mock_client.async_get_containers.call_args.kwargs["include_stats"] is True
+    assert hass.states.get("sensor.container_homeassistant_cpu").state == "12.5"
+    assert hass.states.get("sensor.container_homeassistant_memory").state == "25.0"
+    used = hass.states.get("sensor.container_homeassistant_memory_used")
+    assert float(used.state) == 256
+    assert used.attributes["unit_of_measurement"] == "MB"
+    # Arcane does not measure a stopped container.
+    assert hass.states.get("sensor.container_whoami_cpu").state == "unknown"
+    assert hass.states.get("sensor.container_whoami_memory").state == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("error", "missing"),
+    [
+        (ArcanePermissionError("nope"), ["containers:read"]),
+        (ArcaneResponseError("timed out"), []),
+    ],
+)
+async def test_containers_survive_without_stats(
+    hass: HomeAssistant,
+    mock_client: AsyncMock,
+    mock_config_entry: MockConfigEntry,
+    error: Exception,
+    missing: list[str],
+) -> None:
+    """Failing measurements must not take the containers along."""
+
+    async def containers(*_: object, include_stats: bool = False, **__: object) -> list:
+        if include_stats:
+            raise error
+        return CONTAINERS_PAYLOAD
+
+    mock_client.async_get_containers.side_effect = containers
+    await _setup(hass, mock_config_entry, {CONF_CONTAINER_STATS: True})
+
+    assert hass.states.get("switch.container_homeassistant").state == "on"
+    assert hass.states.get("sensor.container_homeassistant_cpu").state == "unknown"
+    assert mock_config_entry.runtime_data.missing_permissions == missing
+
+
+async def test_refused_container_list_names_the_list_permission(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """A key that may not list containers at all is not told to add more."""
+    mock_client.async_get_containers.side_effect = ArcanePermissionError("nope")
+    await _setup(hass, mock_config_entry, {CONF_CONTAINER_STATS: True})
+
+    assert mock_config_entry.runtime_data.missing_permissions == ["containers:list"]
 
 
 async def test_redeploy_and_prune_buttons(

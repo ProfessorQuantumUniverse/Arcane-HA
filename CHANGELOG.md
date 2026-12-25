@@ -5,6 +5,16 @@ and a published GitHub release, and that release is what HACS installs. The vers
 `custom_components/arcane/manifest.json` is the one being released; the release workflow
 refuses a tag that disagrees with it or with this file.
 
+## 0.7.0 (2026-12-23)
+
+### Added
+
+- CPU, memory and memory used sensors for every container, off by default under
+  **Configure > Polling**. Arcane measures its containers when their list is sorted by
+  what they use, so this takes no extra request and no socket per container. The API key
+  needs `containers:read` on top of `containers:list`; without it the containers keep
+  working and the missing permission is reported.
+
 ## 0.6.1 (2026-11-24)
 
 ### Fixed

@@ -123,6 +123,11 @@ def _version(value: Any) -> str | None:
     return None
 
 
+def _number(value: Any) -> Any:
+    """Return a number, or None for anything else."""
+    return value if isinstance(value, (int, float)) else None
+
+
 def _split_image(image: str) -> tuple[str, str | None]:
     """Split an image reference into its name and tag.
 
@@ -207,6 +212,18 @@ class ArcaneContainer:
     # copies onto the container.
     source_repository: str | None = None
     image_version: str | None = None
+    # What the container used when Arcane last measured it. Only running
+    # containers are measured, and only when the statistics are asked for.
+    cpu_percent: float | None = None
+    memory_used: int | None = None
+    memory_limit: int | None = None
+
+    @property
+    def memory_percent(self) -> float | None:
+        """Return the share of its memory limit the container uses."""
+        if self.memory_used is None or not self.memory_limit:
+            return None
+        return round(self.memory_used / self.memory_limit * 100, 1)
 
     @property
     def release_link(self) -> str | None:
@@ -237,6 +254,7 @@ class ArcaneContainer:
         """Build a container from an Arcane container summary."""
         labels = payload.get("labels") or {}
         update_info = payload.get("updateInfo") or {}
+        sample = payload.get("resourceSample") or {}
         image = str(payload.get("image") or "")
         status = str(payload.get("status") or "")
         installed, latest = _image_versions(update_info, image)
@@ -264,6 +282,9 @@ class ArcaneContainer:
             update_digest=_version(update_info.get("latestDigest")),
             source_repository=_source_repository(labels),
             image_version=_version(labels.get(_VERSION_LABEL)),
+            cpu_percent=_number(sample.get("cpuPercent")),
+            memory_used=_number(sample.get("memoryUsageBytes")),
+            memory_limit=_number(sample.get("memoryLimitBytes")),
         )
 
 
@@ -371,8 +392,7 @@ class ArcaneHostStats:
         """Build host statistics from one WebSocket sample."""
 
         def number(key: str) -> Any:
-            value = payload.get(key)
-            return value if isinstance(value, (int, float)) else None
+            return _number(payload.get(key))
 
         cpu = number("cpuUsage")
         return cls(

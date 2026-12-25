@@ -68,6 +68,7 @@
           "monitor_projects": "Compose projects",
           "monitor_resources": "Images, volumes and networks",
           "host_stats": "Host CPU, memory and disk",
+          "container_stats": "CPU and memory of every container",
           "include_internal": "Include internal containers",
           "include_hidden": "Include hidden containers"
         },
@@ -78,6 +79,7 @@
           "monitor_projects": "Create a device with entities for each Compose project.",
           "monitor_resources": "Poll the image, volume and network counts and the Docker version.",
           "host_stats": "Take one sample per update over a short lived WebSocket. Off by default because it is an extra connection per update.",
+          "container_stats": "Measures every running container on each update. Off by default, because it is extra work for Docker and the API key needs one more permission, `containers:read`.",
           "include_internal": "Also expose containers Arcane marks as internal.",
           "include_hidden": "Also expose containers hidden in the Arcane interface."
         }
@@ -227,6 +229,15 @@
       },
       "container_created": {
         "name": "Created"
+      },
+      "container_cpu_percent": {
+        "name": "CPU"
+      },
+      "container_memory_percent": {
+        "name": "Memory"
+      },
+      "container_memory_used": {
+        "name": "Memory used"
       },
       "project_status": {
         "name": "Status",

@@ -20,6 +20,7 @@ from typing import Any, Final
 from .api import ApiGeneration
 from .const import (
     CONF_ALLOW_CONTROL,
+    CONF_CONTAINER_STATS,
     CONF_HOST_STATS,
     CONF_MONITOR_CONTAINERS,
     CONF_MONITOR_PROJECTS,
@@ -37,6 +38,7 @@ PERM_ENVIRONMENTS_READ: Final = "environments:read"
 
 # Permissions resolved against a single environment.
 PERM_CONTAINERS_LIST: Final = "containers:list"
+PERM_CONTAINERS_READ: Final = "containers:read"
 PERM_CONTAINERS_START: Final = "containers:start"
 PERM_CONTAINERS_STOP: Final = "containers:stop"
 PERM_CONTAINERS_RESTART: Final = "containers:restart"
@@ -144,6 +146,9 @@ def _monitoring_permissions(
 
     if _option(options, CONF_MONITOR_CONTAINERS):
         permissions.append(PERM_CONTAINERS_LIST)
+        if _option(options, CONF_CONTAINER_STATS):
+            # Arcane gates the measurements on more than the list they come in.
+            permissions.append(PERM_CONTAINERS_READ)
     if _option(options, CONF_MONITOR_PROJECTS):
         permissions.append(PERM_PROJECTS_LIST)
     if _option(options, CONF_MONITOR_RESOURCES):
