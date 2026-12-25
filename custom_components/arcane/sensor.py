@@ -12,7 +12,12 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfInformation
+from homeassistant.const import (
+    PERCENTAGE,
+    EntityCategory,
+    UnitOfInformation,
+    UnitOfTime,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
@@ -28,13 +33,19 @@ from .const import (
     CONTAINER_STATES,
     PROJECT_STATES,
 )
+from .coordinator import ArcaneCoordinator
 from .entity import (
     ArcaneContainerEntity,
     ArcaneEnvironmentEntity,
     ArcaneProjectEntity,
 )
 from .helpers import async_setup_entities
-from .models import ArcaneContainer, ArcaneEnvironment, ArcaneProject
+from .models import (
+    ArcaneAgent,
+    ArcaneContainer,
+    ArcaneEnvironment,
+    ArcaneProject,
+)
 
 PARALLEL_UPDATES = 0
 
@@ -48,6 +59,15 @@ class ArcaneEnvironmentSensorDescription(SensorEntityDescription):
     requires: str
     #: List it counts, so it reads unknown instead of zero without an answer.
     source: str | None = None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ArcaneAgentSensorDescription(SensorEntityDescription):
+    """Describes a sensor about the agent of a remote environment."""
+
+    value_fn: Callable[[ArcaneAgent], StateType | datetime]
+    #: Whether it is about the connection, which Arcane may not report.
+    connection: bool = True
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -317,6 +337,42 @@ ARCANE_VERSION_SENSOR = SensorEntityDescription(
     translation_key="arcane_version",
 )
 
+AGENT_SENSORS: tuple[ArcaneAgentSensorDescription, ...] = (
+    ArcaneAgentSensorDescription(
+        key="agent_last_seen",
+        connection=False,
+        translation_key="agent_last_seen",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        # Moves every minute while the agent is connected, and each time shows
+        # up in the activity of Home Assistant.
+        entity_registry_enabled_default=False,
+        value_fn=lambda agent: agent.last_seen,
+    ),
+    ArcaneAgentSensorDescription(
+        key="agent_connected_since",
+        translation_key="agent_connected_since",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda agent: agent.connected_since,
+    ),
+    ArcaneAgentSensorDescription(
+        key="agent_round_trip",
+        translation_key="agent_round_trip",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.MILLISECONDS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda agent: agent.round_trip_ms,
+    ),
+    ArcaneAgentSensorDescription(
+        key="agent_transport",
+        translation_key="agent_transport",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda agent: agent.transport,
+    ),
+)
+
 PROJECT_SENSORS: tuple[ArcaneProjectSensorDescription, ...] = (
     ArcaneProjectSensorDescription(
         key="status",
@@ -340,6 +396,21 @@ PROJECT_SENSORS: tuple[ArcaneProjectSensorDescription, ...] = (
 )
 
 
+def _agent_descriptions(
+    coordinator: ArcaneCoordinator, environment_id: str
+) -> tuple[ArcaneAgentSensorDescription, ...]:
+    """Return the agent sensors of an environment, none for the local one."""
+    environment = coordinator.data.environments.get(environment_id)
+    agent = environment.agent if environment else None
+    if agent is None:
+        return ()
+    return tuple(
+        description
+        for description in AGENT_SENSORS
+        if agent.reports_connection or not description.connection
+    )
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ArcaneConfigEntry,
@@ -358,6 +429,10 @@ async def async_setup_entry(
                 if coordinator.option(description.requires)
             ),
             ArcaneVersionSensor(coordinator, environment_id, ARCANE_VERSION_SENSOR),
+            *(
+                ArcaneAgentSensor(coordinator, environment_id, description)
+                for description in _agent_descriptions(coordinator, environment_id)
+            ),
         ],
         containers=lambda environment_id, name: [
             ArcaneContainerSensor(coordinator, environment_id, name, description)
@@ -372,7 +447,7 @@ async def async_setup_entry(
 
 
 class ArcaneVersionSensor(ArcaneEnvironmentEntity, SensorEntity):
-    """Report the version of the Arcane instance."""
+    """Report the version of Arcane, or of the agent in a remote environment."""
 
     _attr_entity_category = EntityCategory.DIAGNOSTIC
     _attr_entity_registry_enabled_default = False
@@ -380,7 +455,24 @@ class ArcaneVersionSensor(ArcaneEnvironmentEntity, SensorEntity):
     @property
     def native_value(self) -> StateType:
         """Return the version Arcane reports."""
+        environment = self.environment
+        if environment is not None and environment.agent is not None:
+            return environment.agent_version
         return self.coordinator.data.version
+
+
+class ArcaneAgentSensor(ArcaneEnvironmentEntity, SensorEntity):
+    """A sensor about the agent of a remote environment."""
+
+    entity_description: ArcaneAgentSensorDescription
+
+    @property
+    def native_value(self) -> StateType | datetime:
+        """Return the current value."""
+        environment = self.environment
+        if environment is None or environment.agent is None:
+            return None
+        return self.entity_description.value_fn(environment.agent)
 
 
 class ArcaneEnvironmentSensor(ArcaneEnvironmentEntity, SensorEntity):

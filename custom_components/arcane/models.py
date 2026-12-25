@@ -116,6 +116,17 @@ def _version(value: Any) -> str | None:
     return None
 
 
+def _timestamp(value: Any) -> datetime | None:
+    """Return a timestamp Arcane wrote as ISO 8601, or None."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
 def _number(value: Any) -> Any:
     """Return a number, or None for anything else."""
     return value if isinstance(value, (int, float)) else None
@@ -400,6 +411,42 @@ class ArcaneHostStats:
 
 
 @dataclass(slots=True)
+class ArcaneAgent:
+    """The Arcane agent a remote environment runs on."""
+
+    last_seen: datetime | None
+    #: Whether Arcane says anything about the connection. Arcane 2 only does for
+    #: edge agents, as it connects to every other agent itself.
+    reports_connection: bool
+    # Everything below is only known while the agent is connected.
+    connected_since: datetime | None
+    transport: str | None
+    round_trip_ms: float | None
+    version: str | None
+
+    @classmethod
+    def from_api(cls, payload: dict[str, Any]) -> ArcaneAgent:
+        """Build an agent from the environment Arcane lists it as.
+
+        Arcane 2 names the same fields after its edge agents.
+        """
+        host = payload.get("agentHost") or {}
+        round_trip = _number(
+            payload.get("agentRoundTripMs", payload.get("edgeRoundTripMs"))
+        )
+        return cls(
+            last_seen=_timestamp(payload.get("lastSeen")),
+            reports_connection=payload.get("connected") is not None,
+            connected_since=_timestamp(payload.get("connectedAt")),
+            transport=_version(
+                payload.get("agentTransport", payload.get("edgeTransport"))
+            ),
+            round_trip_ms=round(round_trip, 1) if round_trip is not None else None,
+            version=_version(host.get("agentVersion")),
+        )
+
+
+@dataclass(slots=True)
 class ArcaneEnvironment:
     """Everything the integration knows about one Arcane environment."""
 
@@ -419,6 +466,18 @@ class ArcaneEnvironment:
     network_counts: dict[str, Any] = field(default_factory=dict)
     host_stats: ArcaneHostStats | None = None
     arcane_version: ArcaneVersion | None = None
+    # None for the environment Arcane itself runs in.
+    agent: ArcaneAgent | None = None
+
+    @property
+    def agent_version(self) -> str | None:
+        """Return the version the agent runs, if there is an agent."""
+        if self.agent is None:
+            return None
+        if (version := self.agent.version) is not None:
+            # Arcane writes releases as "v3.5.0" everywhere but here.
+            return f"v{version}" if version[0].isdigit() else version
+        return self.arcane_version.installed if self.arcane_version else None
 
     @property
     def is_online(self) -> bool:

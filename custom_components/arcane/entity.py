@@ -74,14 +74,20 @@ def _environment_device(
     """Return the device info of an environment."""
     environment = coordinator.data.environments.get(environment_id)
     entry_id = coordinator.config_entry.entry_id
-    return {
+    is_agent = environment is not None and environment.agent is not None
+    info: dict[str, Any] = {
         "identifiers": {(DOMAIN, environment_identifier(entry_id, environment_id))},
         "manufacturer": MANUFACTURER,
-        "model": "Environment",
+        "model": "Agent" if is_agent else "Environment",
         "name": environment.name if environment else environment_id,
-        "sw_version": coordinator.data.version,
         "configuration_url": _configuration_url(coordinator),
     }
+    version = environment.agent_version if is_agent else coordinator.data.version
+    # The version of an agent is unknown while it is offline. Leaving it out
+    # keeps the last one on the device.
+    if version is not None:
+        info["sw_version"] = version
+    return info
 
 
 def _project_device(
@@ -103,6 +109,22 @@ def _project_device(
         "configuration_url": f"{_configuration_url(coordinator)}/projects/{project_id}",
         **_below(coordinator, environment_identifier(entry_id, environment_id)),
     }
+
+
+@callback
+def async_update_agent_devices(coordinator: ArcaneCoordinator) -> None:
+    """Keep the version on the devices of agents current.
+
+    An agent is upgraded apart from Arcane, and one that was offline when Home
+    Assistant started only tells its version once it is back.
+    """
+    registry = dr.async_get(coordinator.hass)
+    for environment_id, environment in coordinator.data.environments.items():
+        if environment.agent_version is not None:
+            registry.async_get_or_create(
+                config_entry_id=coordinator.config_entry.entry_id,
+                **_environment_device(coordinator, environment_id),
+            )
 
 
 @callback

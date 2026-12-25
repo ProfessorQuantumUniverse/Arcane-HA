@@ -117,7 +117,9 @@ it: see **Remove devices that are gone from Arcane** below.
 | Volumes, Unused volumes, Networks | sensor | |
 | Arcane | update | Upgrades the Arcane instance itself |
 | Host CPU, memory, disk | sensor | Off by default |
-| Docker version, Arcane version | sensor | Diagnostic, disabled by default |
+| Docker version, Arcane version | sensor | Diagnostic, disabled by default. Of the agent in a remote environment |
+| Last seen | sensor | Remote agents only, disabled by default |
+| Connected since, Latency, Connection type | sensor | Remote agents only. On Arcane 2 only edge agents |
 | Prune unused | button | Off by default |
 
 ### Container

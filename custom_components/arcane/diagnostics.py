@@ -51,6 +51,9 @@ async def async_get_config_entry_diagnostics(
                     if environment.arcane_version is not None
                     else None
                 ),
+                "agent": (
+                    asdict(environment.agent) if environment.agent is not None else None
+                ),
                 "host_stats": (
                     asdict(environment.host_stats)
                     if environment.host_stats is not None
