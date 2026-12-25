@@ -20,6 +20,11 @@ from .const import (
     MANUFACTURER,
 )
 from .coordinator import ArcaneCoordinator
+from .devices import (
+    container_identifier,
+    environment_identifier,
+    project_identifier,
+)
 from .models import ArcaneContainer, ArcaneEnvironment, ArcaneProject
 from .permissions import CONTAINER_ACTION_PERMISSIONS, PROJECT_ACTION_PERMISSIONS
 
@@ -27,21 +32,6 @@ from .permissions import CONTAINER_ACTION_PERMISSIONS, PROJECT_ACTION_PERMISSION
 # registry id. Linking by identifier, as earlier releases need, is deprecated
 # there and stops working in 2027.8.
 _LINK_BY_DEVICE_ID = hasattr(dr, "async_get_device_id_by_identifier")
-
-
-def environment_identifier(entry_id: str, environment_id: str) -> str:
-    """Return the device identifier of an environment."""
-    return f"{entry_id}_{environment_id}"
-
-
-def project_identifier(entry_id: str, environment_id: str, project_id: str) -> str:
-    """Return the device identifier of a compose project."""
-    return f"{environment_identifier(entry_id, environment_id)}_project_{project_id}"
-
-
-def container_identifier(entry_id: str, environment_id: str, name: str) -> str:
-    """Return the device identifier of a container."""
-    return f"{environment_identifier(entry_id, environment_id)}_container_{name}"
 
 
 def _configuration_url(coordinator: ArcaneCoordinator) -> str:
@@ -302,7 +292,7 @@ class ArcaneContainerEntity(ArcaneEntity):
                 action_key="container_action",
                 placeholders={"action": action, "name": self.container_name},
             ) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_action()
 
 
 class ArcaneProjectEntity(ArcaneEntity):
@@ -357,4 +347,4 @@ class ArcaneProjectEntity(ArcaneEntity):
                     "name": self.project.name if self.project else self.project_id,
                 },
             ) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_action()

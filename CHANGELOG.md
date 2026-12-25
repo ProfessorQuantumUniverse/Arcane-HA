@@ -14,9 +14,32 @@ refuses a tag that disagrees with it or with this file.
   what they use, so this takes no extra request and no socket per container. The API key
   needs `containers:read` on top of `containers:list`; without it the containers keep
   working and the missing permission is reported.
+- A CA certificate of your own
+  ([#14](https://github.com/ProfessorQuantumUniverse/Arcane-HA/issues/14)). Paste it when
+  adding or reconfiguring the integration, and a self-signed certificate no longer needs
+  verification to be turned off. A certificate that is not trusted is now named as the
+  reason a connection fails.
+- **Configure > Entities** can remove the devices of containers and projects that are gone
+  from Arcane ([#13](https://github.com/ProfessorQuantumUniverse/Arcane-HA/issues/13)), off
+  by default. They have to be gone for an hour while Arcane answers, and the containers of
+  a stopped project are kept.
+
+### Changed
+
+- Arcane is asked for less. Image, volume and network counts, the Docker version and the
+  version of remote environments are fetched every 5 minutes, and right after an action,
+  instead of on every update. Entities are only written when something changed.
+- A single failed call no longer makes entities unavailable. The last answer is kept for
+  one update, and only a second failure in a row shows.
+- The container and project counts of an environment that does not answer read unknown
+  instead of 0.
+- When Arcane cannot measure the containers, that is retried after 5 minutes rather than
+  on every update.
 
 ### Fixed
 
+- The entities of a container come back when its device was deleted while it was gone. That
+  used to take a reload.
 - A reply from Arcane that stalls halfway through is handled like any other timeout. It
   used to fail the whole update instead of only the part that was being read, and a
   button or switch showed a bare error instead of a message.

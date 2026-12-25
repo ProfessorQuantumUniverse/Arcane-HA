@@ -660,3 +660,25 @@ async def test_reply_that_stalls_is_a_connection_error(
                 await client.async_get_containers("0")
     finally:
         release.set()
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [(None, []), ([{"id": "a"}, None, "junk"], [{"id": "a"}]), ({"a": 1}, None)],
+)
+async def test_lists_are_not_mistaken_for_empty(
+    aiohttp_client, socket_enabled, data, expected
+) -> None:
+    """Only null is an empty list, anything unexpected is an error."""
+
+    async def reply(request: web.Request) -> web.Response:
+        return web.json_response({"success": True, "data": data})
+
+    app = web.Application()
+    app.router.add_route("*", "/{path:.*}", reply)
+    client = _client(await aiohttp_client(app), ApiGeneration.V3)
+    if expected is None:
+        with pytest.raises(ArcaneResponseError):
+            await client.async_get_containers("0")
+    else:
+        assert await client.async_get_containers("0") == expected

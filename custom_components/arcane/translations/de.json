@@ -7,12 +7,14 @@
         "data": {
           "url": "URL",
           "api_key": "API-Key",
-          "verify_ssl": "SSL-Zertifikat prüfen"
+          "verify_ssl": "SSL-Zertifikat prüfen",
+          "ca_certificate": "CA-Zertifikat"
         },
         "data_description": {
           "url": "Vollständige Adresse der Arcane-Oberfläche, zum Beispiel http://192.168.1.10:3552",
           "api_key": "Ein Arcane-API-Key. Er braucht Leserechte und die Berechtigungen für die Aktionen, die du aus Home Assistant heraus steuern willst. Nach der Einrichtung listet **Konfigurieren > Berechtigungen des API-Keys** genau auf, welche Berechtigungen deine Optionen brauchen.",
-          "verify_ssl": "Deaktivieren, wenn Arcane ein selbstsigniertes Zertifikat verwendet."
+          "verify_ssl": "Nur im Notfall deaktivieren. Ohne die Prüfung kann sich jeder zwischen Home Assistant und Arcane als Arcane ausgeben und den API-Key mitlesen. Ein selbstsigniertes Zertifikat fügst du besser unten ein.",
+          "ca_certificate": "Optional, für ein selbstsigniertes Zertifikat oder eine eigene CA. Füge das Zertifikat im PEM-Format ein, beginnend mit -----BEGIN CERTIFICATE-----. Dann wird nur noch vertraut, wofür es bürgt."
         }
       },
       "reauth_confirm": {
@@ -27,10 +29,13 @@
         "data": {
           "url": "URL",
           "api_key": "API-Key",
-          "verify_ssl": "SSL-Zertifikat prüfen"
+          "verify_ssl": "SSL-Zertifikat prüfen",
+          "ca_certificate": "CA-Zertifikat"
         },
         "data_description": {
-          "api_key": "Leer lassen, um den bereits gespeicherten Key zu behalten."
+          "api_key": "Leer lassen, um den bereits gespeicherten Key zu behalten.",
+          "verify_ssl": "Nur im Notfall deaktivieren. Ohne die Prüfung kann sich jeder zwischen Home Assistant und Arcane als Arcane ausgeben und den API-Key mitlesen. Ein selbstsigniertes Zertifikat fügst du besser unten ein.",
+          "ca_certificate": "Optional, für ein selbstsigniertes Zertifikat oder eine eigene CA. Füge das Zertifikat im PEM-Format ein, beginnend mit -----BEGIN CERTIFICATE-----. Dann wird nur noch vertraut, wofür es bürgt."
         }
       }
     },
@@ -40,7 +45,10 @@
       "invalid_auth": "Arcane hat den API-Key abgelehnt.",
       "insufficient_permissions": "Dem API-Key fehlt die Berechtigung environments:list.",
       "unknown": "Unerwarteter Fehler",
-      "invalid_url": "Das ist keine gültige http:// oder https:// Adresse."
+      "invalid_url": "Das ist keine gültige http:// oder https:// Adresse.",
+      "certificate_not_trusted": "Dem Zertifikat dieser Adresse wird nicht vertraut. Prüfe, ob es für den Hostnamen gilt, oder füge das CA-Zertifikat ein, das es ausgestellt hat.",
+      "invalid_ca": "Das ist kein lesbares PEM-Zertifikat.",
+      "ca_needs_https": "Ein CA-Zertifikat braucht eine https:// Adresse. Über http:// wird nichts verschlüsselt."
     },
     "abort": {
       "already_configured": "Diese Arcane-Instanz ist bereits eingerichtet.",
@@ -91,14 +99,16 @@
           "health_sensors": "Health Binärsensoren",
           "entity_prefix": "Gerätenamen mit ihrer Art voranstellen",
           "nest_containers": "Container unter ihrem Projekt einordnen",
-          "events": "Events auf dem Home Assistant Bus auslösen"
+          "events": "Events auf dem Home Assistant Bus auslösen",
+          "remove_stale": "Geräte entfernen, die es in Arcane nicht mehr gibt"
         },
         "data_description": {
           "update_entities": "Pro Container eine Update Entität anbieten, die das von Arcane gefundene Update installiert.",
           "health_sensors": "Container mit Health Check bekommen einen Sensor Healthy.",
           "entity_prefix": "Geräte als Container x und Project x benennen, damit ein Container und ein Projekt mit gleichem Namen nicht kollidieren. Bereits vorhandene Entity IDs bleiben unverändert.",
           "nest_containers": "Einen Container als Untergerät des Compose Projekts anzeigen, zu dem er gehört.",
-          "events": "Löst arcane_container_state_changed, arcane_container_health_changed und arcane_project_state_changed aus, damit Automatisierungen auf Abstürze und Health Wechsel reagieren können."
+          "events": "Löst arcane_container_state_changed, arcane_container_health_changed und arcane_project_state_changed aus, damit Automatisierungen auf Abstürze und Health Wechsel reagieren können.",
+          "remove_stale": "Gerät und Entitäten eines Containers oder Projekts löschen, sobald Arcane es eine Stunde lang nicht mehr meldet. Container eines gestoppten Projekts bleiben erhalten."
         }
       },
       "control": {

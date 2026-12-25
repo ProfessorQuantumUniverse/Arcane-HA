@@ -20,7 +20,6 @@ from homeassistant.const import (
     CONF_VERIFY_SSL,
 )
 from homeassistant.core import callback
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -36,15 +35,17 @@ from homeassistant.helpers.selector import (
 
 from .api import (
     ArcaneAuthenticationError,
-    ArcaneClient,
+    ArcaneCertificateError,
     ArcaneConnectionError,
     ArcaneError,
     ArcaneNotFoundError,
     ArcanePermissionError,
     validate_url,
 )
+from .client import async_create_client, create_ssl_context, extract_certificates
 from .const import (
     CONF_ALLOW_CONTROL,
+    CONF_CA_CERTIFICATE,
     CONF_CONTAINER_STATS,
     CONF_ENTITY_PREFIX,
     CONF_ENVIRONMENTS,
@@ -59,6 +60,7 @@ from .const import (
     CONF_NEST_CONTAINERS,
     CONF_PRUNE_BUTTON,
     CONF_REDEPLOY_BUTTONS,
+    CONF_REMOVE_STALE,
     CONF_UPDATE_ENTITIES,
     DEFAULT_OPTIONS,
     DOMAIN,
@@ -70,6 +72,8 @@ from .permissions import format_permissions, required_permissions
 
 _LOGGER = logging.getLogger(__name__)
 
+_CA_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_URL): TextSelector(
@@ -79,6 +83,7 @@ STEP_USER_DATA_SCHEMA = vol.Schema(
             TextSelectorConfig(type=TextSelectorType.PASSWORD)
         ),
         vol.Optional(CONF_VERIFY_SSL, default=True): bool,
+        vol.Optional(CONF_CA_CERTIFICATE): _CA_SELECTOR,
     }
 )
 
@@ -93,6 +98,7 @@ STEP_RECONFIGURE_DATA_SCHEMA = vol.Schema(
             TextSelectorConfig(type=TextSelectorType.PASSWORD)
         ),
         vol.Optional(CONF_VERIFY_SSL, default=True): bool,
+        vol.Optional(CONF_CA_CERTIFICATE): _CA_SELECTOR,
     }
 )
 
@@ -111,6 +117,7 @@ STEP_REAUTH_DATA_SCHEMA = vol.Schema(
 _FORM_ERRORS: tuple[tuple[type[ArcaneError], str], ...] = (
     (ArcaneAuthenticationError, "invalid_auth"),
     (ArcanePermissionError, "insufficient_permissions"),
+    (ArcaneCertificateError, "certificate_not_trusted"),
     (ArcaneConnectionError, "cannot_connect"),
     (ArcaneNotFoundError, "not_arcane"),
 )
@@ -153,11 +160,7 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
         errors.
         """
         try:
-            client = ArcaneClient(
-                async_get_clientsession(self.hass, verify_ssl=data[CONF_VERIFY_SSL]),
-                data[CONF_URL],
-                data[CONF_API_KEY],
-            )
+            client = await async_create_client(self.hass, data)
         except ValueError as err:
             raise ArcaneAuthenticationError(str(err)) from err
         version = await client.async_get_version()
@@ -165,6 +168,27 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
         await client.async_get_environments()
         host = urlparse(data[CONF_URL]).hostname or data[CONF_URL]
         return host, version.get("currentVersion")
+
+    async def _async_prepare(self, data: dict[str, Any]) -> dict[str, str]:
+        """Normalize the address and the CA certificate, and return form errors."""
+        try:
+            data[CONF_URL] = _normalize_url(data[CONF_URL])
+        except ValueError:
+            return {"base": "invalid_url"}
+
+        if not (pasted := data.pop(CONF_CA_CERTIFICATE, "").strip()):
+            return {}
+        if not data[CONF_URL].startswith("https://"):
+            return {CONF_CA_CERTIFICATE: "ca_needs_https"}
+        try:
+            certificates = extract_certificates(pasted)
+            await self.hass.async_add_executor_job(create_ssl_context, certificates)
+        except ValueError:
+            return {CONF_CA_CERTIFICATE: "invalid_ca"}
+        data[CONF_CA_CERTIFICATE] = certificates
+        # Naming who to trust only makes sense with verification on.
+        data[CONF_VERIFY_SSL] = True
+        return {}
 
     async def _async_check(self, data: dict[str, Any]) -> tuple[str, str | None]:
         """Validate the input and return the host and the form error, if any."""
@@ -185,12 +209,11 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle the initial step."""
         errors: dict[str, str] = {}
+        suggested: dict[str, Any] | None = None
 
         if user_input is not None:
-            try:
-                user_input[CONF_URL] = _normalize_url(user_input[CONF_URL])
-            except ValueError:
-                errors["base"] = "invalid_url"
+            suggested = dict(user_input)
+            errors = await self._async_prepare(user_input)
         if user_input is not None and not errors:
             self._async_abort_entries_match({CONF_URL: user_input[CONF_URL]})
             host, error = await self._async_check(user_input)
@@ -202,7 +225,7 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                STEP_USER_DATA_SCHEMA, user_input
+                STEP_USER_DATA_SCHEMA, suggested
             ),
             errors=errors,
         )
@@ -239,18 +262,24 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
         """Change the URL, API key or TLS verification of an entry."""
         errors: dict[str, str] = {}
         entry = self._get_reconfigure_entry()
+        suggested = {
+            CONF_URL: entry.data[CONF_URL],
+            CONF_VERIFY_SSL: entry.data.get(CONF_VERIFY_SSL, True),
+            CONF_CA_CERTIFICATE: entry.data.get(CONF_CA_CERTIFICATE, ""),
+        }
 
         if user_input is not None:
             # An empty key field means "keep the one already stored".
             if not user_input.get(CONF_API_KEY):
                 user_input[CONF_API_KEY] = entry.data[CONF_API_KEY]
-            try:
-                user_input[CONF_URL] = _normalize_url(user_input[CONF_URL])
-            except ValueError:
-                errors["base"] = "invalid_url"
-            else:
-                if self._async_url_taken(user_input[CONF_URL], entry.entry_id):
-                    return self.async_abort(reason="already_configured")
+            suggested = {
+                key: value for key, value in user_input.items() if key != CONF_API_KEY
+            }
+            errors = await self._async_prepare(user_input)
+            if not errors and self._async_url_taken(
+                user_input[CONF_URL], entry.entry_id
+            ):
+                return self.async_abort(reason="already_configured")
         if user_input is not None and not errors:
             _host, error = await self._async_check(user_input)
             if error is not None:
@@ -261,11 +290,7 @@ class ArcaneConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                STEP_RECONFIGURE_DATA_SCHEMA,
-                {
-                    CONF_URL: entry.data[CONF_URL],
-                    CONF_VERIFY_SSL: entry.data.get(CONF_VERIFY_SSL, True),
-                },
+                STEP_RECONFIGURE_DATA_SCHEMA, suggested
             ),
             errors=errors,
         )
@@ -409,6 +434,7 @@ class ArcaneOptionsFlow(OptionsFlow):
                     vol.Required(CONF_ENTITY_PREFIX): bool,
                     vol.Required(CONF_NEST_CONTAINERS): bool,
                     vol.Required(CONF_EVENTS): bool,
+                    vol.Required(CONF_REMOVE_STALE): bool,
                 }
             ),
         )

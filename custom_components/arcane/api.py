@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
@@ -11,6 +12,7 @@ from typing import Any, Final
 from urllib.parse import quote, urlsplit
 
 from aiohttp import (
+    ClientConnectorCertificateError,
     ClientError,
     ClientResponse,
     ClientSession,
@@ -103,6 +105,10 @@ class ArcaneError(Exception):
 
 class ArcaneConnectionError(ArcaneError):
     """Raised when the Arcane instance cannot be reached."""
+
+
+class ArcaneCertificateError(ArcaneConnectionError):
+    """Raised when the certificate of the instance is not trusted."""
 
 
 class ArcaneAuthenticationError(ArcaneError):
@@ -213,6 +219,10 @@ def _transport_errors(url: URL) -> Iterator[None]:
         yield
     except TimeoutError as err:
         raise ArcaneConnectionError(f"Timeout while calling {url}") from err
+    except ClientConnectorCertificateError as err:
+        raise ArcaneCertificateError(
+            f"The certificate of {url} is not trusted: {err}"
+        ) from err
     except ClientError as err:
         raise ArcaneConnectionError(f"Error while calling {url}: {err}") from err
 
@@ -237,13 +247,14 @@ def _reject_redirected_socket(socket: ClientWebSocketResponse, url: URL) -> None
 class ArcaneClient:
     """Thin wrapper around the endpoints the integration needs."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913
         self,
         session: ClientSession,
         url: str,
         api_key: str,
         *,
         timeout: int = DEFAULT_TIMEOUT,
+        ssl_context: ssl.SSLContext | None = None,
         generation: ApiGeneration | None = None,
     ) -> None:
         """Initialize the client for a single Arcane instance.
@@ -251,6 +262,9 @@ class ArcaneClient:
         The API generation is found out on the first call when it is not
         given, and again on every version request, so an instance that is
         upgraded while Home Assistant runs keeps working.
+
+        Without a TLS context of its own the client goes by what the session
+        verifies.
         """
         api_key = api_key.strip()
         if not api_key:
@@ -267,6 +281,7 @@ class ArcaneClient:
         )
         self._api_key = api_key
         self._timeout = ClientTimeout(total=timeout)
+        self._ssl: ssl.SSLContext | bool = ssl_context or True
         self._generation = generation
 
     @property
@@ -317,6 +332,7 @@ class ArcaneClient:
                 params=params,
                 json=json,
                 headers={HEADER_API_KEY: self._api_key},
+                ssl=self._ssl,
                 timeout=ClientTimeout(total=timeout) if timeout else self._timeout,
                 # Redirects are not followed: aiohttp would replay the API key
                 # header against whatever host the redirect points at.
@@ -387,6 +403,7 @@ class ArcaneClient:
                 url,
                 params=params,
                 headers={HEADER_API_KEY: self._api_key},
+                ssl=self._ssl,
                 timeout=ClientTimeout(total=timeout),
                 allow_redirects=False,
             ) as response:
@@ -429,6 +446,19 @@ class ArcaneClient:
         if not isinstance(payload, dict) or "data" not in payload:
             raise ArcaneResponseError(f"Unexpected payload from {url}")
         return payload["data"]
+
+    async def _get_list(self, url: URL, params: dict[str, Any]) -> list[dict[str, Any]]:
+        """Return a list from an Arcane API envelope.
+
+        Only null stands for an empty list. Taking anything else for one would
+        read as if everything in it were gone.
+        """
+        data = await self._get_data(url, params)
+        if data is None:
+            return []
+        if not isinstance(data, list):
+            raise ArcaneResponseError(f"Unexpected payload from {url}")
+        return [item for item in data if isinstance(item, dict)]
 
     async def async_get_version(self) -> dict[str, Any]:
         """Return version information about the Arcane instance.
@@ -486,10 +516,9 @@ class ArcaneClient:
 
     async def async_get_environments(self) -> list[dict[str, Any]]:
         """Return every environment the API key may see."""
-        data = await self._get_data(
+        return await self._get_list(
             await self._environments_url(), {"limit": _ALL_ITEMS}
         )
-        return data if isinstance(data, list) else []
 
     async def async_get_containers(
         self,
@@ -512,18 +541,16 @@ class ArcaneClient:
         }
         if include_stats:
             params["sort"] = _STATS_SORT
-        data = await self._get_data(
+        return await self._get_list(
             await self._environment_url(environment_id, "containers"), params
         )
-        return data if isinstance(data, list) else []
 
     async def async_get_projects(self, environment_id: str) -> list[dict[str, Any]]:
         """Return all compose projects of an environment."""
-        data = await self._get_data(
+        return await self._get_list(
             await self._environment_url(environment_id, "projects"),
             {"limit": _ALL_ITEMS},
         )
-        return data if isinstance(data, list) else []
 
     async def async_get_image_counts(self, environment_id: str) -> dict[str, Any]:
         """Return image usage counts of an environment."""
@@ -697,6 +724,7 @@ class ArcaneClient:
                 self._session.ws_connect(
                     url,
                     headers={HEADER_API_KEY: self._api_key},
+                    ssl=self._ssl,
                     max_msg_size=MAX_WS_MESSAGE_BYTES,
                     autoclose=True,
                 ) as socket,

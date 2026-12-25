@@ -101,7 +101,8 @@ Arcane refuses a call, the permission lands in a repair under
 
 Containers appear as child devices of their Compose project. New containers and projects
 are added while Home Assistant keeps running. The entities of one that is gone from Arcane
-turn unavailable, and you can delete its device from the device page.
+turn unavailable. You can delete its device from the device page, or let the integration do
+it: see **Remove devices that are gone from Arcane** below.
 
 ### Environment
 
@@ -155,7 +156,10 @@ hidden containers are skipped unless you ask for them. Switching a part off also
 the API calls behind it, which keeps a big host manageable.
 
 **Entities:** update entities, health sensors, device name prefixes, nesting containers
-under their project, and firing events.
+under their project, firing events, and removing devices that are gone from Arcane. That
+last one is off by default. It deletes a container or project once Arcane has answered
+without it for an hour; an outage never deletes anything, and the containers of a stopped
+project are kept.
 
 **Control:** whether Home Assistant may control anything at all, plus the redeploy and
 prune buttons, which are off by default.
@@ -272,13 +276,18 @@ if it has none. A container that is not running is not measured and reads unknow
 **Security.** The API key travels in the `X-Api-Key` header, never in a URL, and is
 redacted from diagnostics. Only `http://` and `https://` addresses are accepted, and
 addresses carrying credentials are rejected because they end up in log lines. Redirects
-are not followed. You can switch certificate verification off for a self signed
-certificate, but Home Assistant will warn at startup, so prefer a trusted certificate or
-plain HTTP on a network you control. The only other host the integration talks to is
+are not followed. For a self-signed certificate or a CA of your own, paste the certificate
+into **CA certificate** when adding or reconfiguring the integration; only what it vouches
+for is trusted then. Certificate verification can be switched off as a last resort, but
+then anyone on the way can read the API key, and Home Assistant warns at startup. Plain
+HTTP is not encrypted at all, so keep it to a network you control. The only other host the integration talks to is
 `api.github.com`, without credentials, for release notes.
 
 **Behaviour.** Every selected environment is polled, remote agents included; one that is
-unreachable reports as offline instead of failing the whole update. Container entities
+unreachable reports as offline instead of failing the whole update. Containers, projects
+and host statistics are read on every update; the image, volume and network counts and the
+versions change rarely and are read every 5 minutes, and after every action. A call that
+fails once keeps its last answer for one update. Container entities
 are keyed by name, so they survive a redeploy that changes the container ID. Stopping a
 project runs `down`, which removes its containers, so those entities are unavailable
 until it is deployed again. A health sensor is added when the container reports a health check at

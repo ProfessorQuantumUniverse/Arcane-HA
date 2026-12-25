@@ -408,8 +408,10 @@ class ArcaneEnvironment:
     status: str
     enabled: bool
     reachable: bool = False
+    # The parts Arcane answered for. Without it an empty list of containers
+    # could just as well mean that the call failed.
+    loaded: set[str] = field(default_factory=set)
     docker_version: str | None = None
-    docker_info: dict[str, Any] = field(default_factory=dict)
     containers: dict[str, ArcaneContainer] = field(default_factory=dict)
     projects: dict[str, ArcaneProject] = field(default_factory=dict)
     image_counts: dict[str, Any] = field(default_factory=dict)

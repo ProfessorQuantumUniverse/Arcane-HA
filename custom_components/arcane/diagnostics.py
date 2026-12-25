@@ -10,8 +10,9 @@ from homeassistant.const import CONF_API_KEY
 from homeassistant.core import HomeAssistant
 
 from . import ArcaneConfigEntry
+from .const import CONF_CA_CERTIFICATE
 
-TO_REDACT = {CONF_API_KEY}
+TO_REDACT = {CONF_API_KEY, CONF_CA_CERTIFICATE}
 
 
 async def async_get_config_entry_diagnostics(
@@ -40,6 +41,7 @@ async def async_get_config_entry_diagnostics(
                 "status": environment.status,
                 "enabled": environment.enabled,
                 "reachable": environment.reachable,
+                "loaded": sorted(environment.loaded),
                 "docker_version": environment.docker_version,
                 "image_counts": environment.image_counts,
                 "volume_counts": environment.volume_counts,

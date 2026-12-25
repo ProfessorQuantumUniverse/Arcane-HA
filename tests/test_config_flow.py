@@ -13,12 +13,14 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.arcane.api import (
     ArcaneAuthenticationError,
+    ArcaneCertificateError,
     ArcaneConnectionError,
     ArcaneNotFoundError,
     ArcanePermissionError,
     ArcaneResponseError,
 )
 from custom_components.arcane.const import DOMAIN
+from tests.test_client import _issue, _pem
 
 USER_INPUT = {
     "url": "http://192.168.1.10:3552/",
@@ -49,6 +51,7 @@ async def test_user_flow(hass: HomeAssistant, mock_client: AsyncMock) -> None:
     [
         (ArcaneAuthenticationError("nope"), "invalid_auth"),
         (ArcaneConnectionError("down"), "cannot_connect"),
+        (ArcaneCertificateError("untrusted"), "certificate_not_trusted"),
         (ArcanePermissionError("forbidden"), "insufficient_permissions"),
         (ArcaneNotFoundError("HTTP 404"), "not_arcane"),
         (ArcaneResponseError("HTTP 500"), "unknown"),
@@ -227,3 +230,75 @@ async def test_options_flow_control(
     # The entry reloaded without the control platforms, so the switch is gone
     # and only its restored registry entry is left behind.
     assert hass.states.get("switch.container_homeassistant").state == STATE_UNAVAILABLE
+
+
+async def test_ca_certificate_is_stored(
+    hass: HomeAssistant, mock_client: AsyncMock
+) -> None:
+    """A pasted CA is kept and turns verification on, whatever the switch says."""
+    pem = _pem(_issue("Home CA")[0])
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_USER},
+        data={
+            "url": "https://arcane.home",
+            "api_key": "test-key",
+            "verify_ssl": False,
+            "ca_certificate": f"  {pem}  ",
+        },
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["ca_certificate"] == pem
+    assert result["data"]["verify_ssl"] is True
+
+
+@pytest.mark.parametrize(
+    ("url", "pasted", "reason"),
+    [
+        ("https://arcane.home", "nonsense", "invalid_ca"),
+        (
+            "https://arcane.home",
+            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
+            "invalid_ca",
+        ),
+        ("http://arcane.home", "nonsense", "ca_needs_https"),
+    ],
+)
+async def test_unusable_ca_certificate_is_rejected(
+    hass: HomeAssistant, mock_client: AsyncMock, url: str, pasted: str, reason: str
+) -> None:
+    """The form says what is wrong with the certificate."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": SOURCE_USER},
+        data={**USER_INPUT, "url": url, "ca_certificate": pasted},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"ca_certificate": reason}
+    mock_client.async_get_version.assert_not_called()
+
+
+async def test_ca_certificate_can_be_removed_again(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Emptying the field while reconfiguring drops the certificate."""
+    mock_config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        mock_config_entry,
+        data={
+            **mock_config_entry.data,
+            "url": "https://arcane.home",
+            "ca_certificate": _pem(_issue("Home CA")[0]),
+        },
+    )
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    result = await mock_config_entry.start_reconfigure_flow(hass)
+    await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"url": "https://arcane.home", "verify_ssl": True}
+    )
+    await hass.async_block_till_done()
+
+    assert "ca_certificate" not in mock_config_entry.data

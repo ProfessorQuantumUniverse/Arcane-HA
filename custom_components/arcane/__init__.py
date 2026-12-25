@@ -5,16 +5,15 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_API_KEY, CONF_URL, CONF_VERIFY_SSL, Platform
+from homeassistant.const import CONF_URL, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import device_registry as dr
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from .api import ArcaneClient
+from .client import async_create_client
 from .const import DOMAIN
 from .coordinator import ArcaneCoordinator
-from .entity import container_identifier, environment_identifier, project_identifier
+from .devices import known_identifiers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -41,11 +40,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArcaneConfigEntry) -> bo
         )
 
     try:
-        client = ArcaneClient(
-            async_get_clientsession(hass, verify_ssl=verify_ssl),
-            entry.data[CONF_URL],
-            entry.data[CONF_API_KEY],
-        )
+        client = await async_create_client(hass, entry.data)
     except ValueError as err:
         raise ConfigEntryError(str(err)) from err
 
@@ -78,19 +73,7 @@ async def async_remove_config_entry_device(
     device_entry: dr.DeviceEntry,
 ) -> bool:
     """Allow removing devices for resources Arcane no longer reports."""
-    entry_id = entry.entry_id
-    known: set[str] = set()
-    for environment_id, environment in entry.runtime_data.data.environments.items():
-        known.add(environment_identifier(entry_id, environment_id))
-        known.update(
-            container_identifier(entry_id, environment_id, name)
-            for name in environment.containers
-        )
-        known.update(
-            project_identifier(entry_id, environment_id, project_id)
-            for project_id in environment.projects
-        )
-
+    known = known_identifiers(entry.entry_id, entry.runtime_data.data)
     return not any(
         identifier in known
         for domain, identifier in device_entry.identifiers

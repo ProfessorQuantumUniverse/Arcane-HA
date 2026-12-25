@@ -7,12 +7,14 @@
         "data": {
           "url": "URL",
           "api_key": "API key",
-          "verify_ssl": "Verify SSL certificate"
+          "verify_ssl": "Verify SSL certificate",
+          "ca_certificate": "CA certificate"
         },
         "data_description": {
           "url": "Full address of the Arcane web interface, for example http://192.168.1.10:3552",
           "api_key": "An Arcane API key. It needs read access plus permission for the actions you want to control from Home Assistant. Once set up, **Configure > API key permissions** lists exactly which permissions your options need.",
-          "verify_ssl": "Turn this off if Arcane uses a self-signed certificate."
+          "verify_ssl": "Only turn this off as a last resort. Without it anyone between Home Assistant and Arcane can pose as Arcane and read the API key. For a self-signed certificate, paste it below instead.",
+          "ca_certificate": "Optional, for a self-signed certificate or a CA of your own. Paste the certificate in PEM format, starting with -----BEGIN CERTIFICATE-----. Only certificates it vouches for are trusted then."
         }
       },
       "reauth_confirm": {
@@ -27,10 +29,13 @@
         "data": {
           "url": "URL",
           "api_key": "API key",
-          "verify_ssl": "Verify SSL certificate"
+          "verify_ssl": "Verify SSL certificate",
+          "ca_certificate": "CA certificate"
         },
         "data_description": {
-          "api_key": "Leave empty to keep the key that is already stored."
+          "api_key": "Leave empty to keep the key that is already stored.",
+          "verify_ssl": "Only turn this off as a last resort. Without it anyone between Home Assistant and Arcane can pose as Arcane and read the API key. For a self-signed certificate, paste it below instead.",
+          "ca_certificate": "Optional, for a self-signed certificate or a CA of your own. Paste the certificate in PEM format, starting with -----BEGIN CERTIFICATE-----. Only certificates it vouches for are trusted then."
         }
       }
     },
@@ -40,7 +45,10 @@
       "invalid_auth": "Arcane rejected the API key.",
       "insufficient_permissions": "The API key is missing the environments:list permission.",
       "unknown": "Unexpected error",
-      "invalid_url": "That is not a valid http:// or https:// address."
+      "invalid_url": "That is not a valid http:// or https:// address.",
+      "certificate_not_trusted": "The certificate of this address is not trusted. Check that it is valid for the host name, or paste the CA certificate that issued it.",
+      "invalid_ca": "That is not a readable PEM certificate.",
+      "ca_needs_https": "A CA certificate needs an https:// address. Over http:// nothing is encrypted."
     },
     "abort": {
       "already_configured": "This Arcane instance is already configured.",
@@ -91,14 +99,16 @@
           "health_sensors": "Health binary sensors",
           "entity_prefix": "Prefix device names with their kind",
           "nest_containers": "Nest containers under their project",
-          "events": "Fire events on the Home Assistant bus"
+          "events": "Fire events on the Home Assistant bus",
+          "remove_stale": "Remove devices that are gone from Arcane"
         },
         "data_description": {
           "update_entities": "Offer an update entity per container that installs the update Arcane found for it.",
           "health_sensors": "Add a Healthy sensor to containers that define a health check.",
           "entity_prefix": "Name devices Container x and Project x so a container and a project of the same name do not collide. Entity IDs that already exist keep their current name.",
           "nest_containers": "Show a container as a child device of the Compose project it belongs to.",
-          "events": "Fire arcane_container_state_changed, arcane_container_health_changed and arcane_project_state_changed so automations can react to crashes and health changes."
+          "events": "Fire arcane_container_state_changed, arcane_container_health_changed and arcane_project_state_changed so automations can react to crashes and health changes.",
+          "remove_stale": "Delete the device and entities of a container or project once Arcane has not reported it for an hour. Containers of a stopped project are kept."
         }
       },
       "control": {

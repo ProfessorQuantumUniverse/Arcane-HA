@@ -134,10 +134,9 @@ def mock_config_entry() -> MockConfigEntry:
 @pytest.fixture
 def mock_client() -> Generator[AsyncMock]:
     """Patch the Arcane API client with canned responses."""
-    with (
-        patch("custom_components.arcane.ArcaneClient", autospec=True) as client_class,
-        patch("custom_components.arcane.config_flow.ArcaneClient", new=client_class),
-    ):
+    with patch(
+        "custom_components.arcane.client.ArcaneClient", autospec=True
+    ) as client_class:
         client = client_class.return_value
         client.generation = ApiGeneration.V3
         client.async_get_version.return_value = VERSION_PAYLOAD

@@ -199,7 +199,8 @@ async def test_unreachable_environment_stays_available(
 
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert hass.states.get("binary_sensor.local_online").state == STATE_OFF
-    assert hass.states.get("sensor.local_containers").state == "0"
+    # Nothing is known about the containers, which is not the same as none.
+    assert hass.states.get("sensor.local_containers").state == "unknown"
 
 
 async def test_missing_permission_only_drops_that_resource(

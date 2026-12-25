@@ -290,7 +290,7 @@ class ArcaneContainerUpdate(ArcaneContainerEntity, UpdateEntity):
                 action_key="container_update",
                 placeholders={"name": self.container_name},
             ) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_action()
 
 
 class ArcaneInstanceUpdate(ArcaneEnvironmentEntity, UpdateEntity):
@@ -371,4 +371,4 @@ class ArcaneInstanceUpdate(ArcaneEnvironmentEntity, UpdateEntity):
                     "name": self.environment.name if self.environment else ""
                 },
             ) from err
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_action()

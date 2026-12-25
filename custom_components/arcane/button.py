@@ -148,4 +148,4 @@ class ArcanePruneButton(ArcaneEnvironmentEntity, ButtonEntity):
         _LOGGER.debug(
             "Prune of environment %s returned %s", self.environment_id, result
         )
-        await self.coordinator.async_request_refresh()
+        await self.coordinator.async_refresh_after_action()

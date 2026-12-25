@@ -46,6 +46,8 @@ class ArcaneEnvironmentSensorDescription(SensorEntityDescription):
     value_fn: Callable[[ArcaneEnvironment], StateType]
     #: Option that has to be on for this sensor to have anything to report.
     requires: str
+    #: List it counts, so it reads unknown instead of zero without an answer.
+    source: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -81,6 +83,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="containers_running",
         requires=CONF_MONITOR_CONTAINERS,
+        source="containers",
         translation_key="containers_running",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.containers_running,
@@ -88,6 +91,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="containers_stopped",
         requires=CONF_MONITOR_CONTAINERS,
+        source="containers",
         translation_key="containers_stopped",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.containers_stopped,
@@ -95,6 +99,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="containers_total",
         requires=CONF_MONITOR_CONTAINERS,
+        source="containers",
         translation_key="containers_total",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.containers_total,
@@ -102,6 +107,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="containers_update_available",
         requires=CONF_MONITOR_CONTAINERS,
+        source="containers",
         translation_key="containers_update_available",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.containers_with_update,
@@ -109,6 +115,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="projects_running",
         requires=CONF_MONITOR_PROJECTS,
+        source="projects",
         translation_key="projects_running",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.projects_running,
@@ -116,6 +123,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="projects_total",
         requires=CONF_MONITOR_PROJECTS,
+        source="projects",
         translation_key="projects_total",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.projects_total,
@@ -177,6 +185,7 @@ ENVIRONMENT_SENSORS: tuple[ArcaneEnvironmentSensorDescription, ...] = (
     ArcaneEnvironmentSensorDescription(
         key="containers_unhealthy",
         requires=CONF_HEALTH_SENSORS,
+        source="containers",
         translation_key="containers_unhealthy",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda environment: environment.containers_unhealthy,
@@ -383,6 +392,9 @@ class ArcaneEnvironmentSensor(ArcaneEnvironmentEntity, SensorEntity):
     def native_value(self) -> StateType:
         """Return the current value."""
         if (environment := self.environment) is None:
+            return None
+        source = self.entity_description.source
+        if source is not None and source not in environment.loaded:
             return None
         return self.entity_description.value_fn(environment)
 

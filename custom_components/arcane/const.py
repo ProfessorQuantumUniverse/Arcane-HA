@@ -12,6 +12,9 @@ MANUFACTURER: Final = "Arcane"
 
 DEFAULT_TIMEOUT: Final = 30
 
+# The PEM certificates to trust instead of the public authorities.
+CONF_CA_CERTIFICATE: Final = "ca_certificate"
+
 # Options
 CONF_ENVIRONMENTS: Final = "environments"
 CONF_MONITOR_CONTAINERS: Final = "monitor_containers"
@@ -27,6 +30,7 @@ CONF_HEALTH_SENSORS: Final = "health_sensors"
 CONF_ENTITY_PREFIX: Final = "entity_prefix"
 CONF_NEST_CONTAINERS: Final = "nest_containers"
 CONF_EVENTS: Final = "events"
+CONF_REMOVE_STALE: Final = "remove_stale"
 CONF_REDEPLOY_BUTTONS: Final = "redeploy_buttons"
 CONF_PRUNE_BUTTON: Final = "prune_button"
 
@@ -57,6 +61,7 @@ DEFAULT_OPTIONS: Final[dict[str, object]] = {
     CONF_ENTITY_PREFIX: True,
     CONF_NEST_CONTAINERS: True,
     CONF_EVENTS: True,
+    CONF_REMOVE_STALE: False,
     CONF_REDEPLOY_BUTTONS: False,
     CONF_PRUNE_BUTTON: PRUNE_OFF,
 }
