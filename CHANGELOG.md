@@ -5,6 +5,21 @@ and a published GitHub release, and that release is what HACS installs. The vers
 `custom_components/arcane/manifest.json` is the one being released; the release workflow
 refuses a tag that disagrees with it or with this file.
 
+## Unreleased
+
+### Added
+
+- Remote agents say how they are connected: since when, their latency and the connection
+  type, and when Arcane last saw them (disabled by default). Arcane 2 only tells the first
+  three for edge agents. All of it comes with the list of environments, so it takes no
+  extra request or permission.
+
+### Changed
+
+- The device of a remote environment is now called an agent, and shows the version of the
+  agent instead of the version of the Arcane instance. So does its **Arcane version**
+  sensor.
+
 ## 0.7.0 (2026-12-25)
 
 ### Added

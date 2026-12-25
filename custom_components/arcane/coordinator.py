@@ -49,6 +49,7 @@ from .const import (
 )
 from .devices import StaleDevices
 from .models import (
+    ArcaneAgent,
     ArcaneContainer,
     ArcaneData,
     ArcaneEnvironment,
@@ -403,6 +404,11 @@ class ArcaneCoordinator(DataUpdateCoordinator[ArcaneData]):
             name=str(payload.get("name") or f"Environment {environment_id}"),
             status=str(payload.get("status") or "unknown"),
             enabled=bool(payload.get("enabled", True)),
+            agent=(
+                ArcaneAgent.from_api(payload)
+                if environment_id != LOCAL_ENVIRONMENT_ID
+                else None
+            ),
         )
 
         results, environment.reachable = await self._async_fetch(environment_id)

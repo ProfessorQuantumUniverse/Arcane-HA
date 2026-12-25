@@ -13,6 +13,7 @@ from homeassistant.const import (
     CONF_SCAN_INTERVAL,
     STATE_OFF,
     STATE_ON,
+    STATE_UNKNOWN,
 )
 from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -779,6 +780,141 @@ async def test_only_remote_environments_cost_a_version_request(
     mock_client.async_get_environment_version.assert_awaited_once_with("7")
     assert hass.states.get("update.remote_arcane").state == STATE_OFF
     assert hass.states.get("update.local_arcane").state == STATE_ON
+
+
+AGENT_PAYLOAD = {
+    "id": "7",
+    "name": "Remote",
+    "status": "online",
+    "enabled": True,
+    "lastSeen": "2026-12-25T10:01:27.319788818Z",
+    "connected": True,
+    "connectedAt": "2026-12-25T09:00:00Z",
+    "agentTransport": "grpc",
+    "agentRoundTripMs": 1.947,
+    "agentHost": {"agentVersion": "3.5.0"},
+}
+OFFLINE_AGENT_PAYLOAD = {
+    "id": "7",
+    "name": "Remote",
+    "status": "offline",
+    "enabled": True,
+    "lastSeen": "2026-12-25T10:01:27.319788818Z",
+    "lastAgentTransport": "grpc",
+    "connected": False,
+}
+
+
+def _agent_device(hass: HomeAssistant, entry: MockConfigEntry) -> dr.DeviceEntry:
+    """Return the device of the remote agent."""
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return next(
+        device
+        for device in devices
+        if ("arcane", f"{entry.entry_id}_7") in device.identifiers
+    )
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_agent_sensors(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """A remote agent reports its connection, the local environment has none."""
+    mock_client.async_get_environments.return_value = [
+        {"id": "0", "name": "Local", "status": "online", "enabled": True},
+        AGENT_PAYLOAD,
+    ]
+    await _setup(hass, mock_config_entry)
+
+    assert hass.states.get("sensor.remote_last_seen").state == (
+        "2026-12-25T10:01:27+00:00"
+    )
+    assert hass.states.get("sensor.remote_connected_since").state == (
+        "2026-12-25T09:00:00+00:00"
+    )
+    assert hass.states.get("sensor.remote_latency").state == "1.9"
+    assert hass.states.get("sensor.remote_connection_type").state == "grpc"
+    assert hass.states.get("sensor.local_last_seen") is None
+    assert hass.states.get("sensor.local_latency") is None
+
+    device = _agent_device(hass, mock_config_entry)
+    assert (device.model, device.sw_version) == ("Agent", "v3.5.0")
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_agent_that_disconnects_and_comes_back_upgraded(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Offline keeps the last seen time and version, and an upgrade shows."""
+    mock_client.async_get_environments.return_value = [AGENT_PAYLOAD]
+    await _setup(hass, mock_config_entry, {CONF_UPDATE_ENTITIES: False})
+    coordinator = mock_config_entry.runtime_data
+
+    mock_client.async_get_environments.return_value = [OFFLINE_AGENT_PAYLOAD]
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get("binary_sensor.remote_online").state == STATE_OFF
+    assert hass.states.get("sensor.remote_last_seen").state == (
+        "2026-12-25T10:01:27+00:00"
+    )
+    assert hass.states.get("sensor.remote_latency").state == STATE_UNKNOWN
+    assert hass.states.get("sensor.remote_connected_since").state == STATE_UNKNOWN
+    assert _agent_device(hass, mock_config_entry).sw_version == "v3.5.0"
+
+    mock_client.async_get_environments.return_value = [
+        {**AGENT_PAYLOAD, "agentHost": {"agentVersion": "3.6.0"}}
+    ]
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.remote_latency").state == "1.9"
+    assert _agent_device(hass, mock_config_entry).sw_version == "v3.6.0"
+
+
+async def test_edge_agent_on_arcane_2(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Arcane 2 reports the connection under other names."""
+    mock_client.async_get_environments.return_value = [
+        {
+            "id": "7",
+            "name": "Remote",
+            "status": "online",
+            "enabled": True,
+            "isEdge": True,
+            "connected": True,
+            "edgeTransport": "websocket",
+            "edgeRoundTripMs": 12.34,
+        }
+    ]
+    await _setup(hass, mock_config_entry)
+
+    assert hass.states.get("sensor.remote_latency").state == "12.3"
+    assert hass.states.get("sensor.remote_connection_type").state == "websocket"
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_direct_agent_on_arcane_2_gets_no_connection_sensors(
+    hass: HomeAssistant, mock_client: AsyncMock, mock_config_entry: MockConfigEntry
+) -> None:
+    """Sensors Arcane has nothing to report for are left out."""
+    mock_client.async_get_environments.return_value = [
+        {
+            "id": "7",
+            "name": "Remote",
+            "status": "online",
+            "enabled": True,
+            "lastSeen": "2026-12-25T10:01:27Z",
+        }
+    ]
+    await _setup(hass, mock_config_entry)
+
+    assert hass.states.get("sensor.remote_last_seen") is not None
+    assert hass.states.get("sensor.remote_latency") is None
+    assert hass.states.get("sensor.remote_connection_type") is None
+    # Arcane 2 only tells the version of an agent when it is asked for it.
+    assert _agent_device(hass, mock_config_entry).sw_version == "1.3.0"
 
 
 async def test_update_entities_can_be_switched_off(
