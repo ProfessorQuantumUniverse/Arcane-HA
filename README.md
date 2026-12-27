@@ -16,6 +16,16 @@
 </p>
 <!-- INSTALL BUTTONS END -->
 
+<p align="center">
+  <a href="#install">Install</a> |
+  <a href="#set-up">Set up</a> |
+  <a href="#devices-and-entities">Entities</a> |
+  <a href="#updates">Updates</a> |
+  <a href="#events">Events</a> |
+  <a href="#how-it-is-built">How it is built</a> |
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
 Watch and control your Docker containers and Compose projects from Home Assistant,
 through [Arcane](https://github.com/getarcaneapp/arcane), the modern Docker management
 UI.
@@ -28,6 +38,19 @@ UI.
   the release notes of what you are about to install.
 - **Automations** on crashes, out of memory kills, health changes and project state.
 - **Arcane 2 and 3**, local and remote environments, found out on their own.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/screenshot-project.webp" alt="A Compose project in Home Assistant with its switch, restart and redeploy buttons, sensors and the container below it"></td>
+    <td width="50%"><img src="docs/images/screenshot-container.webp" alt="A container in Home Assistant with its switch, restart and redeploy buttons, state and image update"></td>
+  </tr>
+  <tr>
+    <td align="center">A Compose project</td>
+    <td align="center">A container</td>
+  </tr>
+</table>
+
+The screenshots are from a German Home Assistant. The integration speaks English and German.
 
 ## How it works
 
@@ -106,6 +129,13 @@ it: see **Remove devices that are gone from Arcane** below.
 
 ### Environment
 
+<details>
+<summary>Screenshot of an environment</summary>
+<p align="center">
+  <img src="docs/images/screenshot-environment.webp" alt="An environment in Home Assistant with counts of containers, projects, images, volumes and networks, and the load of the host" width="70%">
+</p>
+</details>
+
 | Entity | Type | Notes |
 | --- | --- | --- |
 | Online | binary sensor | Whether Arcane reaches the environment |
@@ -175,6 +205,10 @@ you get `Container kopia` and `Project kopia`, so `switch.container_kopia` and
 whatever it already has.
 
 ## Updates
+
+<p align="center">
+  <img src="docs/images/screenshot-updates.webp" alt="Two container updates in the updates panel of Home Assistant" width="75%">
+</p>
 
 Container updates and the Arcane instance itself both show up under
 **Settings > Updates**, next to core and add-on updates. Installing a container update
@@ -282,18 +316,42 @@ are not followed. For a self-signed certificate or a CA of your own, paste the c
 into **CA certificate** when adding or reconfiguring the integration; only what it vouches
 for is trusted then. Certificate verification can be switched off as a last resort, but
 then anyone on the way can read the API key, and Home Assistant warns at startup. Plain
-HTTP is not encrypted at all, so keep it to a network you control. The only other host the integration talks to is
-`api.github.com`, without credentials, for release notes.
+HTTP is not encrypted at all, so keep it to a network you control. The only other host the
+integration talks to is `api.github.com`, without credentials, for release notes.
 
 **Behaviour.** Every selected environment is polled, remote agents included; one that is
 unreachable reports as offline instead of failing the whole update. Containers, projects
 and host statistics are read on every update; the image, volume and network counts and the
 versions change rarely and are read every 5 minutes, and after every action. A call that
-fails once keeps its last answer for one update. Container entities
-are keyed by name, so they survive a redeploy that changes the container ID. Stopping a
-project runs `down`, which removes its containers, so those entities are unavailable
-until it is deployed again. A health sensor is added when the container reports a health check at
-the moment it is discovered; one that gains a check later picks it up after a reload.
+fails once keeps its last answer for one update.
+
+Container entities are keyed by name, so they survive a redeploy that changes the
+container ID. Stopping a project runs `down`, which removes its containers, so those
+entities are unavailable until it is deployed again. A health sensor is added when the
+container reports a health check at the moment it is discovered; one that gains a check
+later picks it up after a reload.
+
+## How it is built
+
+The architecture came first. Before there was any code, I spent a long time on how Arcane
+works and how an integration should sit on top of it, and worked from Arcane's own source
+code rather than from assumptions about its API. The choices that shape the project:
+
+- **Arcane is the only way in.** Home Assistant never gets access to the Docker socket,
+  only an API key that can be as narrow as you like.
+- **Nothing you cannot pull back is pruned.** Containers and volumes are left alone, and
+  the more drastic buttons are off until you turn them on.
+- **What you switch off is not polled**, so a big host stays manageable.
+
+I use AI coding agents for much of the implementation. What gets built, how it fits
+together and what ends up in a release is my decision, and so is fixing it when something
+breaks. Every pull request and every change on `main` runs the test suite against Home
+Assistant's own test harness on two Python versions, plus linting and the hassfest and
+HACS validation.
+
+If something in the code looks wrong to you, please
+[open an issue](https://github.com/ProfessorQuantumUniverse/Arcane-HA/issues). Pull
+requests are welcome too.
 
 ## Development
 
