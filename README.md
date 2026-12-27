@@ -380,6 +380,16 @@ there. A release is that version, tagged:
 HACS installs the newest published release, so a tag that was never released stays
 invisible.
 
+## Star History
+
+<a href="https://www.star-history.com/?repos=professorquantumuniverse%2Farcane-ha&type=date&logscale=&releases=&legend=bottom-right">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=professorquantumuniverse/arcane-ha&type=date&theme=dark&legend=bottom-right" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=professorquantumuniverse/arcane-ha&type=date&legend=bottom-right" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=professorquantumuniverse/arcane-ha&type=date&legend=bottom-right" />
+ </picture>
+</a>
+
 ---
 
 <p align="center">
