@@ -276,6 +276,18 @@
       "arcane_version": {
         "name": "Arcane version"
       },
+      "agent_last_seen": {
+        "name": "Last seen"
+      },
+      "agent_connected_since": {
+        "name": "Connected since"
+      },
+      "agent_round_trip": {
+        "name": "Latency"
+      },
+      "agent_transport": {
+        "name": "Connection type"
+      },
       "host_cpu": {
         "name": "Host CPU"
       },

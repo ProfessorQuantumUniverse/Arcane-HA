@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_URL, CONF_VERIFY_SSL, Platform
@@ -14,6 +15,7 @@ from .client import async_create_client
 from .const import DOMAIN
 from .coordinator import ArcaneCoordinator
 from .devices import known_identifiers
+from .entity import async_update_agent_devices
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +51,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ArcaneConfigEntry) -> bo
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(
+        coordinator.async_add_listener(partial(async_update_agent_devices, coordinator))
+    )
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
